@@ -58,15 +58,15 @@ italian.PawnIoStatus=Installazione del driver PawnIO...
 portuguese.PawnIoStatus=Instalando o driver PawnIO...
 russian.PawnIoStatus=Установка драйвера PawnIO...
 japanese.PawnIoStatus=PawnIO ドライバーをインストールしています...
-english.PawnIoTask=Install the PawnIO driver (needed for CPU temperature, needs internet, can be removed later)
-turkish.PawnIoTask=PawnIO sürücüsünü kur (CPU sıcaklığı için gerekli, internet gerekir, sonradan kaldırılabilir)
-german.PawnIoTask=PawnIO-Treiber installieren (für die CPU-Temperatur nötig, braucht Internet, später entfernbar)
-spanish.PawnIoTask=Instalar el controlador PawnIO (necesario para la temperatura de la CPU, requiere internet, se puede quitar después)
-french.PawnIoTask=Installer le pilote PawnIO (nécessaire pour la température du CPU, requiert Internet, peut être supprimé plus tard)
-italian.PawnIoTask=Installa il driver PawnIO (necessario per la temperatura della CPU, richiede Internet, rimovibile in seguito)
-portuguese.PawnIoTask=Instalar o driver PawnIO (necessário para a temperatura da CPU, requer internet, pode ser removido depois)
-russian.PawnIoTask=Установить драйвер PawnIO (нужен для температуры процессора, требуется интернет, можно удалить позже)
-japanese.PawnIoTask=PawnIO ドライバーをインストール（CPU 温度に必要、インターネット接続が必要、後で削除可能）
+english.PawnIoTask=Install PawnIO driver (for CPU temperature; requires internet)
+turkish.PawnIoTask=PawnIO sürücüsünü kur (CPU sıcaklığı için; internet gerekir)
+german.PawnIoTask=PawnIO-Treiber installieren (für CPU-Temperatur; Internet nötig)
+spanish.PawnIoTask=Instalar controlador PawnIO (temperatura de CPU; requiere internet)
+french.PawnIoTask=Installer le pilote PawnIO (température CPU ; Internet requis)
+italian.PawnIoTask=Installa il driver PawnIO (temperatura CPU; richiede Internet)
+portuguese.PawnIoTask=Instalar driver PawnIO (temperatura da CPU; requer internet)
+russian.PawnIoTask=Установить драйвер PawnIO (температура ЦП; нужен интернет)
+japanese.PawnIoTask=PawnIO ドライバーをインストール（CPU 温度用・要ネット接続）
 
 [Tasks]
 ; First, so it is not shown under the "additional shortcuts" heading. Checked by default; a silent setup installs it.
