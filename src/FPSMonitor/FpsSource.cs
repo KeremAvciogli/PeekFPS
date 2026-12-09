@@ -94,6 +94,9 @@ public sealed class FpsSource : IDisposable
     /// <summary>Required columns the header lacks (e.g. "MsBetweenPresents"), or null. Rows are then ignored: FPS stays "--".</summary>
     public string? MissingColumns { get; private set; }
     int frameRows;
+    long lastRow;          // tick of the newest frame row, or of the start
+    DateTime? headerAt;    // when this PresentMon printed its CSV header
+    readonly PresentMonWatch watch = new();
 
     /// <summary>For diagnostics: called for every frame row with its process, frame clock (ms) and arrival tick.</summary>
     public Action<int, double, long>? RowRead { get; set; }
@@ -111,11 +114,17 @@ public sealed class FpsSource : IDisposable
         {
             StartInfo = new ProcessStartInfo(exe,
                 $"--output_stdout --stop_existing_session --session_name {session} --no_console_stats --no_track_input --no_track_gpu")
-            { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true },
+            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true },
         };
         p.OutputDataReceived += (_, e) => { if (e.Data != null) OnLine(e.Data, Environment.TickCount64); };
+        p.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data != null && watch.OnStderr(e.Data, frameRows, Environment.TickCount64) is { } m) Log.Error(m, "PresentMon");
+        };
         pidCol = msCol = timeCol = chainCol = -1; // a new process prints its header again
         HeaderSeen = false;
+        headerAt = null;
+        Interlocked.Exchange(ref lastRow, Environment.TickCount64); // silence counts from the start
         MissingColumns = null;
         lock (frames) frames.Clear();  // and starts its frame clock at zero
         p.Start();           // throws if the exe is missing or blocked; proc stays null so EnsureRunning retries
@@ -123,6 +132,14 @@ public sealed class FpsSource : IDisposable
         try { (job ??= new JobObject()).Assign(p); }
         catch (Exception ex) { Log.Error(ex, "PresentMon Job Object"); } // PresentMon still works, it just may outlive a crash
         p.BeginOutputReadLine();
+        p.BeginErrorReadLine();
+    }
+
+    /// <summary>Call every tick: logs (rate-limited) when a game is in front but PresentMon gives no frame rows for 10 s.</summary>
+    public void WatchStall(bool game, string process)
+    {
+        if (watch.OnTick(game && Running, process, Interlocked.Read(ref lastRow), headerAt, Environment.TickCount64) is { } m)
+            Log.Error(m, "PresentMon");
     }
 
     /// <summary>For diagnostics: the running PresentMon is in the job, so it ends when PeekFPS ends.</summary>
@@ -155,6 +172,7 @@ public sealed class FpsSource : IDisposable
             p.Add(chain, t, ms);
             p.Arrived = now;
             frameRows++;
+            Interlocked.Exchange(ref lastRow, now);
         }
         RowRead?.Invoke(pid, t, now);
     }
@@ -178,6 +196,7 @@ public sealed class FpsSource : IDisposable
             MissingColumns = string.Join(", ", missing);
             Log.Error($"PresentMon column not found: {MissingColumns}. Header: {line[..Math.Min(200, line.Length)]}", "PresentMon");
         }
+        headerAt = DateTime.Now;
         HeaderSeen = true;
     }
 

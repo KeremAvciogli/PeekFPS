@@ -134,9 +134,11 @@ public partial class App : Application
     {
         var fg = Native.Foreground();
         var fgFps = fps.Get(fg.Pid);
+        string process = ProcessName(fg.Pid);
         // Once detected, a game stays a game while it is in front, even if a loading screen stops drawing.
-        if (GameDetector.IsGame(ProcessName(fg.Pid), fgFps)) gamePid = fg.Pid;
+        if (GameDetector.IsGame(process, fgFps)) gamePid = fg.Pid;
         bool game = fg.Pid != 0 && fg.Pid == gamePid;
+        fps.WatchStall(game, process);
         if (game != lastGame) manual = null;
         lastGame = game;
 

@@ -54,6 +54,13 @@ Errors are written to `%APPDATA%\PeekFPS\error.log`; send that file.
 
 ## Sürüm notları / Changelog
 
+### 1.6.2 (geliştiriliyor)
+TR:
+- Oyun öndeyken PresentMon 10 sn kare vermezse ya da ETW olaylarının kaybolduğunu bildirirse bu `error.log` dosyasına yazılır. Uygulama eskisi gibi çalışır.
+
+EN:
+- If PresentMon gives no frames for 10 s while a game is in front, or reports lost ETW events, this is written to `error.log`. The app works as before.
+
 ### 1.6.1
 TR:
 - Kurulumda PawnIO artık ayrı bir seçenek (varsayılan işaretli). İşareti kaldırırsan kurulmaz; sonradan penceredeki **PawnIO'yu kur** butonuyla kurabilirsin.

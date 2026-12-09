@@ -1013,6 +1013,73 @@ public class GameDetectorTests
     }
 }
 
+public class PresentMonWatchTests
+{
+    [Fact]
+    public void Lost_events_line_gives_count_and_frame_rows()
+    {
+        var w = new PresentMonWatch();
+        Assert.Equal("PresentMon: 1234 ETW events were lost (frame rows: 567)", w.OnStderr("warning: 1234 ETW events were lost.", 567, 0));
+    }
+
+    [Theory]
+    [InlineData("warning: 3 ETW buffers were lost.")]
+    [InlineData("warning: a trace session named \"PeekFPS\" is already running and it will be stopped.")]
+    [InlineData("")]
+    public void Other_stderr_lines_are_ignored(string line) => Assert.Null(new PresentMonWatch().OnStderr(line, 0, 0));
+
+    [Fact]
+    public void Lost_events_are_logged_at_most_once_a_minute()
+    {
+        var w = new PresentMonWatch();
+        const string line = "warning: 5 ETW events were lost.";
+        Assert.NotNull(w.OnStderr(line, 0, 1_000));
+        Assert.Null(w.OnStderr(line, 0, 60_999));
+        Assert.NotNull(w.OnStderr(line, 0, 61_000));
+    }
+
+    [Fact]
+    public void Game_in_front_with_no_rows_for_10_s_is_logged()
+    {
+        var w = new PresentMonWatch();
+        var header = new DateTime(2026, 12, 9, 8, 1, 2);
+        Assert.Null(w.OnTick(true, "cs2", lastRow: 0, header, now: 0));
+        Assert.Null(w.OnTick(true, "cs2", lastRow: 0, header, now: 9_999));
+        Assert.Equal("PresentMon kare vermiyor: 10 sn kare satırı yok, öndeki süreç: cs2, son başlık: 08:01:02",
+            w.OnTick(true, "cs2", lastRow: 0, header, now: 10_000));
+    }
+
+    [Fact]
+    public void Silence_counts_from_when_the_game_came_to_front()
+    {
+        var w = new PresentMonWatch();
+        Assert.Null(w.OnTick(false, "explorer", lastRow: 0, null, now: 50_000)); // desktop idle, nothing drawing
+        Assert.Null(w.OnTick(true, "cs2", lastRow: 0, null, now: 51_000));       // alt-tab into the game
+        Assert.Null(w.OnTick(true, "cs2", lastRow: 0, null, now: 60_999));
+        Assert.Contains("son başlık: yok", w.OnTick(true, "cs2", lastRow: 0, null, now: 61_000));
+    }
+
+    [Fact]
+    public void Rows_arriving_keep_it_quiet()
+    {
+        var w = new PresentMonWatch();
+        for (long t = 0; t <= 60_000; t += 250) Assert.Null(w.OnTick(true, "cs2", lastRow: t - 900, null, t));
+    }
+
+    [Fact]
+    public void Stall_is_logged_at_most_once_in_10_minutes()
+    {
+        var w = new PresentMonWatch();
+        Assert.Null(w.OnTick(true, "cs2", 0, null, 0));
+        Assert.NotNull(w.OnTick(true, "cs2", 0, null, 10_000));
+        Assert.Null(w.OnTick(true, "cs2", 0, null, 10_250));
+        Assert.Null(w.OnTick(false, "explorer", 0, null, 20_000));
+        Assert.Null(w.OnTick(true, "cs2", 0, null, 30_000));
+        Assert.Null(w.OnTick(true, "cs2", 0, null, 609_999)); // a new stall inside the 10 minutes stays quiet
+        Assert.NotNull(w.OnTick(true, "cs2", 0, null, 610_000));
+    }
+}
+
 public class PawnIoTests
 {
     static PawnIoProbe Probe(bool key, string? display, bool service, string? file = null, Action? fileRead = null) =>
