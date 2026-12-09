@@ -112,7 +112,7 @@ jobs:
           $notes = (Get-Content changelog.md -Raw -Encoding UTF8).Trim() # written by the check step
           $hash = (Get-Content "$($setup.FullName).sha256").Split(' ')[0] # written by build.ps1
           $policy = "[Code signing policy](https://github.com/$env:REPO/blob/$env:TAG/CODE_SIGNING.md)"
-          "$notes`n`nSHA256 ($($setup.Name)): $hash`n`nWindows SmartScreen ilk çalıştırmada uyarabilir: Ek bilgi → Yine de çalıştır`n`n$policy" |
+          "$notes`n`nSHA256 ($($setup.Name)): $hash`n`nWindows SmartScreen ilk çalıştırmada uyarabilir: Ek bilgi → Yine de çalıştır`nWindows SmartScreen may warn on first run: More info → Run anyway`n`n$policy" |
               Set-Content notes.md -Encoding utf8
 
           gh release create $env:TAG $setup.FullName "$($setup.FullName).sha256" --draft --verify-tag `
