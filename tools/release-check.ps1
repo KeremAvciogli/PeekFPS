@@ -317,7 +317,8 @@ function Remove-StartupTasks {
 }
 # Task Manager's "disabled" mark: 03 and a time stamp (02 = enabled).
 function Set-Approved([byte]$first) {
-    New-Item $approvedKey -Force -ErrorAction SilentlyContinue | Out-Null
+    # Never New-Item -Force on an existing key: it recreates it and drops every other app's enabled/disabled mark.
+    if (-not (Test-Path $approvedKey)) { New-Item $approvedKey | Out-Null }
     Set-ItemProperty $approvedKey -Name PeekFPS -Type Binary -Value ([byte[]](@($first, 0, 0, 0) + [BitConverter]::GetBytes([DateTime]::Now.ToFileTime())))
 }
 
