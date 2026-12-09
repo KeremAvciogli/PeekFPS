@@ -4,7 +4,7 @@
         Title="PeekFPS Overlay" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
         SizeToContent="WidthAndHeight" Left="0" Top="0">
-    <Border x:Name="Frame" Background="#B4101010" CornerRadius="4" Padding="8,5" BorderThickness="2" BorderBrush="Transparent">
+    <Border x:Name="Frame" Background="#B4101010" CornerRadius="4" Padding="10,7">
         <TextBlock x:Name="Text" FontFamily="Consolas" FontSize="15" Foreground="White" />
     </Border>
 </Window>

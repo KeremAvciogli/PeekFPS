@@ -143,10 +143,10 @@ public partial class MainWindow : Window
 
     double PreviewGap => Settings.Gap(Screen.Height);
 
-    void PlacePreview()
+    public void PlacePreview()
     {
         Preview.UpdateLayout();
-        double m = PreviewGap;
+        double m = s.Free == true ? PreviewGap : 0; // same rule as Settings.Place
         Canvas.SetLeft(Preview, m + s.X * Math.Max(0, Screen.Width - Preview.ActualWidth - 2 * m));
         Canvas.SetTop(Preview, m + s.Y * Math.Max(0, Screen.Height - Preview.ActualHeight - 2 * m));
     }
@@ -189,6 +189,7 @@ public partial class MainWindow : Window
     void MoveTo(Point p)
     {
         double m = PreviewGap;
+        s.Free = true;
         s.X = Settings.Frac(p.X - grab!.Value.X - m, Screen.Width - Preview.ActualWidth - 2 * m);
         s.Y = Settings.Frac(p.Y - grab.Value.Y - m, Screen.Height - Preview.ActualHeight - 2 * m);
         PlacePreview();
@@ -200,6 +201,7 @@ public partial class MainWindow : Window
         var xy = ((string)((Button)sender).Tag).Split(',');
         s.X = double.Parse(xy[0], CultureInfo.InvariantCulture);
         s.Y = double.Parse(xy[1], CultureInfo.InvariantCulture);
+        s.Free = false; // a preset replaces the dragged position
         s.Save();
         PlacePreview();
         app.Refresh();

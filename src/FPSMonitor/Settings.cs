@@ -33,6 +33,9 @@ public class Settings
     /// <summary>Position as a fraction (0..1) of the free space on the monitor: 0,0 = top-left, 1,1 = bottom-right.</summary>
     public double X { get; set; }
     public double Y { get; set; }
+    /// <summary>True when the position was set with "Drag to move": it keeps the edge gap. Presets sit flush against the edge.
+    /// Missing in files from 1.7.0 and older; Normalize works it out from the position.</summary>
+    public bool? Free { get; set; }
     /// <summary>Show/hide hotkey in Shortcut text form; files from older versions get the default.</summary>
     public string Hotkey { get; set; } = Shortcut.Default.ToString();
 
@@ -71,6 +74,7 @@ public class Settings
         BackgroundOpacity = Math.Clamp(BackgroundOpacity, 0, 100);
         X = double.IsFinite(X) ? Math.Clamp(X, 0, 1) : d.X;
         Y = double.IsFinite(Y) ? Math.Clamp(Y, 0, 1) : d.Y;
+        Free ??= !Presets.Contains((X, Y));
         if (!OverlayWindow.TextColors.Any(c => c.Code == TextColor)) TextColor = d.TextColor;
         if (Language != null && !Lang.Languages.Any(l => l.Code == Language)) Language = null;
         if (!Enum.IsDefined(Show)) Show = d.Show;
@@ -86,15 +90,19 @@ public class Settings
         File.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    /// <summary>Gap between the overlay and the screen edge, as a share of the screen height (11 px on 1080p, 22 px on 4K).
-    /// Always on since 1.7.0; an EdgeGap value in older settings files is ignored.</summary>
+    /// <summary>The preset buttons' positions (top-left, top-centre, top-right, bottom-left, bottom-right).</summary>
+    public static readonly (double X, double Y)[] Presets = [(0, 0), (0.5, 0), (1, 0), (0, 1), (1, 1)];
+
+    /// <summary>Gap between a dragged overlay and the screen edge, as a share of the screen height (11 px on 1080p, 22 px on 4K).
+    /// Presets have none since 1.7.1; an EdgeGap value in older settings files is ignored.</summary>
     public const double GapRatio = 0.01;
 
     public static double Gap(double screenHeight) => Math.Round(screenHeight * GapRatio);
 
-    public static (int X, int Y) Place(double fx, double fy, Native.RECT area, int w, int h)
+    /// <param name="free">Dragged position: keep the edge gap. Preset: flush against the edge.</param>
+    public static (int X, int Y) Place(double fx, double fy, Native.RECT area, int w, int h, bool free)
     {
-        int m = (int)Gap(area.Bottom - area.Top);
+        int m = free ? (int)Gap(area.Bottom - area.Top) : 0;
         return (area.Left + m + (int)Math.Round(fx * (area.Right - area.Left - w - 2 * m)),
                 area.Top + m + (int)Math.Round(fy * (area.Bottom - area.Top - h - 2 * m)));
     }

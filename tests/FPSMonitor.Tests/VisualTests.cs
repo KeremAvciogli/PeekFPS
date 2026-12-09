@@ -136,6 +136,40 @@ public class VisualTests
         }
     }
 
+    /// <summary>The preview shows presets flush against the mini screen's edge, a dragged position with the gap.</summary>
+    [Fact]
+    public void Preview_puts_presets_on_the_edge_and_keeps_a_dragged_gap()
+    {
+        var results = Ui.Run(() =>
+        {
+            var s = new Settings();
+            var w = new MainWindow(s, (App)Application.Current, autostart: false);
+            w.Update(SampleLines(s), "", null, null);
+            var root = (FrameworkElement)w.Content;
+            Layout(root, w.Width - FrameSides, double.PositiveInfinity);
+            var list = new List<(string Name, double Left, double Top, double Right, double Bottom)>();
+            foreach (var (x, y, free) in Settings.Presets.Select(p => (p.X, p.Y, false)).Append((0, 0, true)))
+            {
+                (s.X, s.Y, s.Free) = (x, y, free);
+                w.PlacePreview();
+                double l = Canvas.GetLeft(w.Preview), t = Canvas.GetTop(w.Preview);
+                list.Add((FormattableString.Invariant($"{x},{y}{(free ? " dragged" : "")}"), l, t, w.Screen.Width - l - w.Preview.ActualWidth, w.Screen.Height - t - w.Preview.ActualHeight));
+            }
+            return list;
+        });
+        foreach (var r in results.SkipLast(1))
+        {
+            double[] edges = r.Name switch
+            {
+                "0,0" => [r.Left, r.Top], "0.5,0" => [r.Top, r.Left - r.Right], "1,0" => [r.Right, r.Top],
+                "0,1" => [r.Left, r.Bottom], _ => [r.Right, r.Bottom],
+            };
+            Assert.True(edges.All(e => Math.Abs(e) < 0.5), $"{r.Name}: {r.Left:0.#},{r.Top:0.#},{r.Right:0.#},{r.Bottom:0.#}");
+        }
+        var d = results[^1];
+        Assert.True(d.Left > 1 && d.Top > 1, $"dragged: {d.Left:0.#},{d.Top:0.#}");
+    }
+
     static Size Layout(FrameworkElement e, double width, double height)
     {
         e.Measure(new Size(width, height));

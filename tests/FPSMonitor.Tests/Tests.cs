@@ -8,13 +8,42 @@ namespace FPSMonitor.Tests;
 public class SettingsTests
 {
     [Fact]
-    public void Place_corners_keep_overlay_inside_monitor_with_a_gap()
+    public void Presets_sit_flush_against_the_edge_of_any_monitor()
+    {
+        // Second monitor left of the primary and a 4K one at 150 %: Place works in physical pixels of the area it is given.
+        foreach (var area in new[] { new Native.RECT { Left = 1920, Top = 0, Right = 3840, Bottom = 1080 },
+                                     new Native.RECT { Left = -3840, Top = -200, Right = 0, Bottom = 1960 } })
+        {
+            int w = 300, h = 150, cx = area.Left + (area.Right - area.Left - w) / 2;
+            Assert.Equal((area.Left, area.Top), Settings.Place(0, 0, area, w, h, free: false));
+            Assert.Equal((cx, area.Top), Settings.Place(0.5, 0, area, w, h, free: false));
+            Assert.Equal((area.Right - w, area.Top), Settings.Place(1, 0, area, w, h, free: false));
+            Assert.Equal((area.Left, area.Bottom - h), Settings.Place(0, 1, area, w, h, free: false));
+            Assert.Equal((area.Right - w, area.Bottom - h), Settings.Place(1, 1, area, w, h, free: false));
+        }
+    }
+
+    [Fact]
+    public void Dragged_position_keeps_its_gap()
     {
         var area = new Native.RECT { Left = 1920, Top = 0, Right = 3840, Bottom = 1080 };
-        Assert.Equal((1920 + 11, 11), Settings.Place(0, 0, area, 200, 100)); // 1% of the height off the edge
-        Assert.Equal((3840 - 200 - 11, 1080 - 100 - 11), Settings.Place(1, 1, area, 200, 100));
-        Assert.Equal((2780, 11), Settings.Place(0.5, 0, area, 200, 100));
+        Assert.Equal((1920 + 11, 11), Settings.Place(0, 0, area, 200, 100, free: true)); // 1% of the height off the edge
+        Assert.Equal((3840 - 200 - 11, 1080 - 100 - 11), Settings.Place(1, 1, area, 200, 100, free: true));
+        Assert.Equal((2780, 11), Settings.Place(0.5, 0, area, 200, 100, free: true));
         Assert.Equal(22, Settings.Gap(2160));
+    }
+
+    [Fact]
+    public void Files_from_older_versions_keep_a_dragged_position_and_snap_a_preset()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        File.WriteAllText(path, """{ "X": 0.37, "Y": 0.8 }""");
+        Assert.True(Settings.Load(path).Free); // dragged in 1.7.0: stays where it was
+        File.WriteAllText(path, """{ "X": 1, "Y": 0 }""");
+        Assert.False(Settings.Load(path).Free); // top-right preset: now flush
+        File.WriteAllText(path, """{ "X": 0.5, "Y": 0, "Free": true }""");
+        Assert.True(Settings.Load(path).Free); // saved flag wins
+        File.Delete(path);
     }
 
     [Fact]
@@ -24,7 +53,7 @@ public class SettingsTests
         double fx = Settings.Frac(860, 1920 - 200), fy = Settings.Frac(490, 1080 - 100);
         Assert.Equal(0.5, fx, 3);
         Assert.Equal(0.5, fy, 3);
-        Assert.Equal((860, 490), Settings.Place(fx, fy, area, 200, 100));
+        Assert.Equal((860, 490), Settings.Place(fx, fy, area, 200, 100, free: false));
         Assert.Equal(1.0, Settings.Frac(5000, 1720));
         Assert.Equal(0.0, Settings.Frac(-50, 980));
         Assert.Equal(0.0, Settings.Frac(10, 0)); // overlay as big as the screen

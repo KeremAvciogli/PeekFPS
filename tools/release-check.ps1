@@ -5,13 +5,16 @@
 #   -Tag    downloads the setup of that tag's GitHub release (drafts too) with gh into dist\<tag>\ and checks it
 #   -Setup  checks the given setup file
 #   -AutoGame  starts CS2 with Steam (windowed) when it is not running, brings it to the front for f), closes it at the end
+#   -NoGame    no game needed: f) is skipped ("atlandı (gerekmiyor)") and h) measures the presets on the desktop instead
 # Elevates itself once (UAC may ask, depending on its setting), then writes dist\release-check-<version or tag>.txt with Geçti/Kaldı per check;
 # its first line is the SHA256 of the tested setup.
 # The real settings file is only read (a broken one is tried in a throwaway APPDATA); f) changes three boxes for its
 # measurement and restores the file afterwards. Exit code = failed checks.
 # a0) first installs 1.5.0, the last version named FPSMonitor (dist\v1.5.0\, downloaded with gh when missing).
 # g) drives the settings window and saves dist\window-<version>-Standard.png and -Advanced.png.
-param([string]$Tag, [string]$Setup, [switch]$AutoGame)
+# h) (with -NoGame) shows the overlay on the desktop ("Always") and checks each preset touches the screen edges.
+param([string]$Tag, [string]$Setup, [switch]$AutoGame, [switch]$NoGame)
+if ($AutoGame -and $NoGame) { throw '-AutoGame ve -NoGame birlikte kullanılamaz' }
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 if ($Tag -and -not $Setup) {
@@ -49,6 +52,7 @@ if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrat
     $arguments = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Setup', "`"$Setup`""
     if ($Tag) { $arguments += '-Tag', $Tag }
     if ($AutoGame) { $arguments += '-AutoGame' }
+    if ($NoGame) { $arguments += '-NoGame' }
     # Not -Wait: it also waits for the PeekFPS the check restarts at the end, so it would never return.
     $p = Start-Process powershell.exe -Verb RunAs -PassThru -ArgumentList $arguments
     $p.WaitForExit()
@@ -157,6 +161,22 @@ public static class ReleaseCheckWin {
         }
         double scale = GetDpiForWindow(h) / 96.0;
         return new[] { w / scale, ht / scale };
+    }
+
+    // For h): the overlay's distance to the edges of its screen's work area (left, top, right, bottom) in physical pixels.
+    public static int[] OverlayEdges(int pid) {
+        SetThreadDpiAwarenessContext(new IntPtr(-4));
+        for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, null, "PeekFPS Overlay")) != IntPtr.Zero; ) {
+            uint owner;
+            GetWindowThreadProcessId(h, out owner);
+            if (owner != pid || !IsWindowVisible(h)) continue;
+            RECT r;
+            MONITORINFO m = new MONITORINFO();
+            m.cbSize = Marshal.SizeOf(m);
+            if (!GetWindowRect(h, out r) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref m)) continue;
+            return new[] { r.Left - m.Work.Left, r.Top - m.Work.Top, m.Work.Right - r.Right, m.Work.Bottom - r.Bottom };
+        }
+        return null;
     }
 
     public static int ForegroundPid() {
@@ -365,13 +385,13 @@ Check 'e) Bozuk ayar dosyası (geçici APPDATA)' {
         "6 sn sonra açık: $alive, .bak oluştu: $bak, hata kaydında çökme: $crash, kapandı: $closed, gerçek ayarlar aynı: $untouched"
 }
 
-if ($AutoGame) {
+if ($AutoGame -and -not $NoGame) {
     # Windows of this check may have come to the front since the game started.
     Add-Type -AssemblyName Microsoft.VisualBasic
     $cs2 = Get-Process cs2 -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cs2) { try { [Microsoft.VisualBasic.Interaction]::AppActivate($cs2.Id) } catch { } }
 }
-Write-Host 'f) Oyunu pencereli olarak öne getirin (en fazla 2 dk bekler; oyun 3 sn kesintisiz önde kalınca 60 sn ölçer).' -ForegroundColor Yellow
+if (-not $NoGame) { Write-Host 'f) Oyunu pencereli olarak öne getirin (en fazla 2 dk bekler; oyun 3 sn kesintisiz önde kalınca 60 sn ölçer).' -ForegroundColor Yellow }
 # Measured while the installed app runs, so its overlay is in the screenshot; the probe uses its own ETW session.
 # For the screenshot the overlay shows GPU power, 1% low and warning colors: the settings file is copied first
 # and put back byte for byte once the app has closed (removed if there was none).
@@ -380,6 +400,7 @@ Write-Host 'f) Oyunu pencereli olarak öne getirin (en fazla 2 dk bekler; oyun 3
 # over the 60 s measurement the game must be in front for at least 45 s, and the overlay shown at least 95 % of that
 # time (other windows coming to the front for a few seconds do not fail it).
 Check 'f) Uygulama açıkken --fpsprobe 60: "--" oranı %0, overlay oyunun önünde' {
+    if ($NoGame) { return $null, 'atlandı (gerekmiyor)' }
     $shot = "$root\dist\fpsprobe-$version.png"
     Remove-Item "$data\fpsprobe.txt", "$data\fpsprobe.png", $shot -ErrorAction SilentlyContinue
     $backup = "$settings.release-check"
@@ -513,6 +534,59 @@ Check 'g) Ayar penceresi: Standart → Gelişmiş → Standart, grup, arama, 128
     return $ok, ("Standart $($sizes['Standard']), Gelişmiş $($sizes['Advanced']) (en çok 1280x720); grup '$groupName' kapandı ve açıldı: $toggled; " +
         "'Core' araması: $($script:hits.Count) sonuç; Standart'a dönünce panel gizli: $back; kapandı: $closedApp; " +
         "ekran görüntüsü: $(($script:shots | Select-Object -Unique) -join ', ')")
+}
+
+# h) Instead of f) when no game is needed: the overlay is shown on the desktop ("Always") and each preset button of the
+# settings window is pressed. Each must put the overlay flush against the edges of its screen (work area, so above the
+# taskbar), in physical pixels, so it holds on any monitor and DPI. It starts from a dragged position, which must keep its
+# gap until a preset replaces it. The settings file is put back as in f).
+Check 'h) Hazır konumlar ekran kenarına bitişik (Hep göster, masaüstü)' {
+    if (-not $NoGame) { return $null, 'atlandı (yalnız -NoGame ile)' }
+    $backup = "$settings.release-check"
+    $had = Test-Path $settings
+    if ($had) { Copy-Item $settings $backup -Force }
+    $out = @()
+    try {
+        $s = if ($had) { Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json } else { New-Object PSObject }
+        foreach ($p in @{ Show = 1; X = 0.37; Y = 0.4; Free = $true; Advanced = $false }.GetEnumerator()) {
+            $s | Add-Member -NotePropertyName $p.Key -NotePropertyValue $p.Value -Force
+        }
+        New-Item -ItemType Directory $data -Force | Out-Null
+        $s | ConvertTo-Json -Depth 10 | Set-Content $settings -Encoding UTF8
+
+        $script:app = Start-App ''
+        $script:win = $null
+        $found = WaitFor {
+            $script:win = @($Auto::RootElement.FindAll('Children', (Where-Uia ($Auto::ProcessIdProperty) $script:app.Id)) |
+                Where-Object { ById $_ 'Pos_TL' }) | Select-Object -First 1
+            [bool]$script:win
+        } 20
+        if (-not $found) { return $false, 'ayar penceresi 20 sn içinde açılmadı' }
+        if (-not (WaitFor { $null -ne [ReleaseCheckWin]::OverlayEdges($script:app.Id) } 10)) { return $false, 'overlay 10 sn içinde masaüstünde görünmedi' }
+        $e = [ReleaseCheckWin]::OverlayEdges($script:app.Id)
+        $ok = $e[0] -gt 0 -and $e[1] -gt 0
+        $out += "sürüklenmiş konum sol/üst/sağ/alt $($e -join '/') (boşluk korunmalı)"
+        # The edges that must be 0 (0 left, 1 top, 2 right, 3 bottom); top-centre also has left and right within 1 px.
+        foreach ($p in ('Pos_TL', 0, 1), ('Pos_TC', 1), ('Pos_TR', 2, 1), ('Pos_BL', 0, 3), ('Pos_BR', 2, 3)) {
+            (ById $script:win $p[0]).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep -Milliseconds 1500
+            $e = [ReleaseCheckWin]::OverlayEdges($script:app.Id)
+            if (-not $e) { $ok = $false; $out += "$($p[0]): overlay yok"; continue }
+            $off = @($p[1..($p.Count - 1)] | Where-Object { $e[$_] -ne 0 })
+            $ok = $ok -and $off.Count -eq 0 -and ($p[0] -ne 'Pos_TC' -or [Math]::Abs($e[0] - $e[2]) -le 1)
+            $out += "$($p[0]) $($e -join '/')"
+        }
+        $free = (Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json).Free
+        $ok = $ok -and $free -eq $false
+        $out += "kaydedilen Free: $free"
+        (Start-App '--quit').WaitForExit()
+        $ok = $ok -and $script:app.WaitForExit(15000)
+    }
+    finally {
+        if ($script:app -and -not $script:app.HasExited) { (Start-App '--quit').WaitForExit(); $script:app.WaitForExit(15000) | Out-Null }
+        if ($had) { Move-Item $backup $settings -Force } else { Remove-Item $settings -ErrorAction SilentlyContinue }
+    }
+    return $ok, ($out -join '; ')
 }
 
 if ($wasRunning) { Start-App '--tray' | Out-Null }

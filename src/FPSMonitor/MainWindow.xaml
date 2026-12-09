@@ -97,11 +97,11 @@
                     <Border CornerRadius="8" Background="#1C1F24" BorderBrush="#3A3F47" BorderThickness="2"
                             ClipToBounds="True">
                         <Viewbox Stretch="Uniform">
-                            <Canvas x:Name="Screen" Width="384" Height="216" Background="Transparent"
+                            <Canvas x:Name="Screen" x:FieldModifier="public" Width="384" Height="216" Background="Transparent"
                                     MouseLeftButtonDown="Screen_Down" MouseMove="Screen_Move" MouseLeftButtonUp="Screen_Up"
                                     LostMouseCapture="Screen_LostCapture"
                                     AutomationProperties.Name="{Binding [Pos_Title], Source={x:Static local:Lang.Current}}">
-                                <Border x:Name="Preview" CornerRadius="3" Padding="5,3"
+                                <Border x:Name="Preview" x:FieldModifier="public" CornerRadius="3" Padding="5,3"
                                         BorderThickness="1" BorderBrush="Transparent">
                                     <TextBlock x:Name="PreviewText" FontFamily="Consolas" FontSize="9" Foreground="White" />
                                 </Border>
@@ -109,11 +109,11 @@
                         </Viewbox>
                     </Border>
                     <WrapPanel Margin="0,8,0,0">
-                        <Button Content="{Binding [Pos_TL], Source={x:Static local:Lang.Current}}" Tag="0,0" Click="Preset_Click" Margin="0,0,6,6" />
-                        <Button Content="{Binding [Pos_TC], Source={x:Static local:Lang.Current}}" Tag="0.5,0" Click="Preset_Click" Margin="0,0,6,6" />
-                        <Button Content="{Binding [Pos_TR], Source={x:Static local:Lang.Current}}" Tag="1,0" Click="Preset_Click" Margin="0,0,6,6" />
-                        <Button Content="{Binding [Pos_BL], Source={x:Static local:Lang.Current}}" Tag="0,1" Click="Preset_Click" Margin="0,0,6,6" />
-                        <Button Content="{Binding [Pos_BR], Source={x:Static local:Lang.Current}}" Tag="1,1" Click="Preset_Click" Margin="0,0,6,6" />
+                        <Button Content="{Binding [Pos_TL], Source={x:Static local:Lang.Current}}" AutomationProperties.AutomationId="Pos_TL" Tag="0,0" Click="Preset_Click" Margin="0,0,6,6" />
+                        <Button Content="{Binding [Pos_TC], Source={x:Static local:Lang.Current}}" AutomationProperties.AutomationId="Pos_TC" Tag="0.5,0" Click="Preset_Click" Margin="0,0,6,6" />
+                        <Button Content="{Binding [Pos_TR], Source={x:Static local:Lang.Current}}" AutomationProperties.AutomationId="Pos_TR" Tag="1,0" Click="Preset_Click" Margin="0,0,6,6" />
+                        <Button Content="{Binding [Pos_BL], Source={x:Static local:Lang.Current}}" AutomationProperties.AutomationId="Pos_BL" Tag="0,1" Click="Preset_Click" Margin="0,0,6,6" />
+                        <Button Content="{Binding [Pos_BR], Source={x:Static local:Lang.Current}}" AutomationProperties.AutomationId="Pos_BR" Tag="1,1" Click="Preset_Click" Margin="0,0,6,6" />
                         <ToggleButton x:Name="DragToggle" Checked="Drag_Changed" Unchecked="Drag_Changed" Margin="0,0,6,6"
                                       Content="{Binding [Btn_Drag], Source={x:Static local:Lang.Current}}"
                                       ToolTip="{Binding [Tip_Drag], Source={x:Static local:Lang.Current}}" />

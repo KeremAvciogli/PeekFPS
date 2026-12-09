@@ -167,7 +167,7 @@ public partial class App : Application
         overlay.Show();
         var area = game ? Native.ClientRect(fg.Hwnd) : Native.MonitorOf(overlay.Hwnd, workArea: true);
         var r = Native.WindowRect(overlay.Hwnd);
-        var (x, y) = Settings.Place(s.X, s.Y, area, r.Right - r.Left, r.Bottom - r.Top);
+        var (x, y) = Settings.Place(s.X, s.Y, area, r.Right - r.Left, r.Bottom - r.Top, s.Free == true);
         Native.PlaceTopmost(overlay.Hwnd, x, y);
     }
 
