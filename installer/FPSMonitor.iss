@@ -168,9 +168,11 @@ Name: "{autodesktop}\PeekFPS"; Filename: "{app}\PeekFPS.exe"; Tasks: desktopicon
 ; (CPU temperature on Intel and AMD needs it), installed when the "pawnio" task is checked (the default).
 ; PawnIO is GPL-2.0-or-later (see THIRD-PARTY-NOTICES.md) and not bundled: winget fetches its official signed build.
 ; Skipped silently when winget is missing or the task is unchecked; the app then offers its own "PawnIO'yu kur" button.
-Filename: "{localappdata}\Microsoft\WindowsApps\winget.exe"; \
-  Parameters: "install namazso.PawnIO -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"; \
-  StatusMsg: "{cm:PawnIoStatus}"; Flags: runhidden waituntilterminated skipifdoesntexist; Tasks: pawnio
+; Through the 64-bit cmd.exe: Setup itself could not start the winget alias (CreateProcess error 1920, a message box in
+; the middle of the install), and a winget failure then only sets an exit code instead of stopping the wizard.
+Filename: "{sys}\cmd.exe"; \
+  Parameters: "/c """"{localappdata}\Microsoft\WindowsApps\winget.exe"" install namazso.PawnIO -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"""; \
+  StatusMsg: "{cm:PawnIoStatus}"; Flags: runhidden waituntilterminated; Tasks: pawnio; Check: WingetFound
 ; Moves settings, startup task and ETW sessions from the old name FPSMonitor now (also in a silent update), so
 ; start with Windows does not point at the deleted FPSMonitor.exe until the app is opened. Runs as Setup (elevated).
 Filename: "{app}\PeekFPS.exe"; Parameters: "--migrate"; Flags: runhidden waituntilterminated
@@ -199,6 +201,11 @@ var
   AutostartWas: Boolean;    { start with Windows before this setup changed anything }
   AutostartBoxSet: Boolean;
   Leaving: Boolean;         { "Uninstall" was picked: close without the "exit setup?" question }
+
+function WingetFound: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{localappdata}\Microsoft\WindowsApps\winget.exe'));
+end;
 
 function TaskExists(Name: String): Boolean;
 var

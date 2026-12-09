@@ -22,7 +22,7 @@ public partial class MainWindow : Window
         this.app = app;
         DataContext = s;
         (s.Advanced ? AdvancedRadio : StandardRadio).IsChecked = true;
-        (s.Show switch { ShowMode.Always => ShowAlwaysRadio, ShowMode.Never => ShowNeverRadio, _ => ShowGameRadio }).IsChecked = true;
+        ShowChoice();
         HotkeyBox.Text = s.Hotkey;
         LanguageBox.ItemsSource = Lang.Languages.Select(l => l.Name).ToList();
         LanguageBox.SelectedIndex = Lang.Current.Index;
@@ -243,6 +243,10 @@ public partial class MainWindow : Window
         app.SetHotkey(k);
         Keyboard.ClearFocus(); // shows the hotkey now in use (the old one if the new one was taken)
     }
+
+    /// <summary>Ticks the radio button of the current choice (also after the hotkey changed it).</summary>
+    public void ShowChoice() =>
+        (s.Show switch { ShowMode.Always => ShowAlwaysRadio, ShowMode.Never => ShowNeverRadio, _ => ShowGameRadio }).IsChecked = true;
 
     // Radio buttons in one group: only one display mode can be ticked. SaveLater (bubbling) saves and refreshes.
     void Show_Changed(object sender, RoutedEventArgs e) =>

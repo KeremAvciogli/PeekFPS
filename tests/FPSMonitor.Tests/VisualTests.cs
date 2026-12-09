@@ -212,6 +212,28 @@ public class VisualTests
                     $"{name} corner {i}: alpha {corners[name][i]}, background {full}, square expected: {want[i]}");
     }
 
+    /// <summary>The hotkey ticks "Never" in the window and back; a choice clicked in the window after it counts at once.</summary>
+    [Fact]
+    public void Hotkey_choice_shows_in_the_window_and_the_window_still_decides()
+    {
+        var (afterHotkey, afterBack, picked) = Ui.Run(() =>
+        {
+            var s = new Settings { Show = ShowMode.Always };
+            var w = new MainWindow(s, (App)Application.Current);
+            RadioButton Radio(string name) => (RadioButton)w.FindName(name);
+            s.ToggleShow(); w.ShowChoice(); // what App.Toggle does
+            bool never = Radio("ShowNeverRadio").IsChecked == true && s.Show == ShowMode.Never;
+            s.ToggleShow(); w.ShowChoice();
+            bool back = Radio("ShowAlwaysRadio").IsChecked == true && s.Show == ShowMode.Always;
+            s.ToggleShow(); w.ShowChoice();
+            Radio("ShowGameRadio").IsChecked = true; // the user clicks "While gaming" while the hotkey has it on Never
+            return (never, back, s.Show);
+        });
+        Assert.True(afterHotkey, "hotkey: Never ticked");
+        Assert.True(afterBack, "hotkey again: Always ticked");
+        Assert.Equal(ShowMode.Game, picked);
+    }
+
     /// <summary>A search typed before the list is (re)loaded still filters it: Load applies the current search.</summary>
     [Fact]
     public void Sensor_search_survives_loading_and_reloading_the_list()

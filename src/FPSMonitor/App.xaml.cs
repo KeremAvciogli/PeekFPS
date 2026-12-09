@@ -24,8 +24,7 @@ public partial class App : Application
     string? busyHotkey; // a hotkey that could not be registered, shown in the warning
     PawnIoState pawnIo; // read at startup and after an install or update, not every tick
     Action? menuTexts;
-    bool? manual;   // null = automatic, true/false = forced by hotkey until the game state changes
-    bool lastGame;
+    WinForms.ToolStripMenuItem? toggleItem; // ticked while the choice is not Never
     readonly ErrorNotifier errors = new();
     readonly Alerts alerts = new(); // keeps warning state between ticks
     int gamePid, namePid = -1;
@@ -89,7 +88,7 @@ public partial class App : Application
 
         var menu = new WinForms.ContextMenuStrip();
         var open = menu.Items.Add("", null, (_, _) => ShowMain());
-        var toggle = menu.Items.Add("", null, (_, _) => Toggle());
+        var toggle = toggleItem = (WinForms.ToolStripMenuItem)menu.Items.Add("", null, (_, _) => Toggle());
         menu.Items.Add(new WinForms.ToolStripSeparator());
         var exit = menu.Items.Add("", null, (_, _) => Quit());
         void MenuTexts() =>
@@ -147,10 +146,8 @@ public partial class App : Application
         if (GameDetector.IsGame(process, fgFps)) gamePid = fg.Pid;
         bool game = fg.Pid != 0 && fg.Pid == gamePid;
         stallProbe = fps.WatchStall(game, process, locked, latest?.Snap.GpuLoad);
-        if (game != lastGame) manual = null;
-        lastGame = game;
-
-        bool show = manual ?? s.Show switch { ShowMode.Always => true, ShowMode.Never => false, _ => game };
+        bool show = s.Show switch { ShowMode.Always => true, ShowMode.Never => false, _ => game };
+        if (toggleItem != null) toggleItem.Checked = s.Show != ShowMode.Never;
         bool ui = main!.IsVisible;
         sensorsWanted = show || ui; // no sensor polling while nothing is on screen
         if (!show) overlay!.Hide();
@@ -206,7 +203,6 @@ public partial class App : Application
     string Status(bool game, int pid, (double Fps, double Ms)? f, bool shown)
     {
         if (game) return f is { } v ? Lang.Get("Status_InGame", ProcessName(pid), v.Fps.ToString("0")) : Lang.Get("Status_InGameNoFps", ProcessName(pid));
-        if (manual == false) return Lang.Get("Status_Hidden", s.Hotkey);
         if (shown) return Lang.Current["Status_Shown"];
         return Lang.Current[s.Show == ShowMode.Never ? "Status_Off" : "Status_Waiting"];
     }
@@ -316,7 +312,14 @@ public partial class App : Application
         Tick();
     }
 
-    public void Toggle() { manual = !overlay!.IsVisible; Tick(); }
+    /// <summary>Hotkey and tray item: switch the "When to show it?" choice (Settings.ToggleShow), saved and shown at once.</summary>
+    public void Toggle()
+    {
+        s.ToggleShow();
+        s.Save();
+        main!.ShowChoice();
+        Tick();
+    }
 
     public void ShowMain()
     {

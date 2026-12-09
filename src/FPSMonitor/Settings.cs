@@ -21,6 +21,18 @@ public class Settings
     /// <summary>Hot temperatures and a low 1% low in warning colours (see Alerts).</summary>
     public bool WarningColors { get; set; }
     public ShowMode Show { get; set; } = ShowMode.Game;
+    /// <summary>The choice the hotkey turned to Never, given back by the next press; null = none yet ("While gaming").</summary>
+    public ShowMode? ShowBefore { get; set; }
+
+    /// <summary>
+    /// The show/hide hotkey changes the choice itself (no hidden state of its own): any choice but Never becomes Never and
+    /// is remembered; Never goes back to the remembered one, or to "While gaming".
+    /// </summary>
+    public void ToggleShow()
+    {
+        if (Show != ShowMode.Never) (ShowBefore, Show) = (Show, ShowMode.Never);
+        else Show = ShowBefore ?? ShowMode.Game;
+    }
     /// <summary>UI language code (en, tr, ...); null = follow the Windows display language.</summary>
     public string? Language { get; set; }
     public double FontSize { get; set; } = 15;
@@ -78,6 +90,7 @@ public class Settings
         if (!OverlayWindow.TextColors.Any(c => c.Code == TextColor)) TextColor = d.TextColor;
         if (Language != null && !Lang.Languages.Any(l => l.Code == Language)) Language = null;
         if (!Enum.IsDefined(Show)) Show = d.Show;
+        if (ShowBefore is { } b && (!Enum.IsDefined(b) || b == ShowMode.Never)) ShowBefore = null;
         AdvancedSensors ??= [];
         Hotkey = GetHotkey().ToString(); // a broken value becomes the default
         return this;

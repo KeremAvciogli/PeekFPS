@@ -64,17 +64,6 @@ public sealed class Lang : INotifyPropertyChanged
         ["Status_InGameNoFps"] = [
             "In game: {0}", "Oyunda: {0}", "Im Spiel: {0}", "En juego: {0}", "En jeu : {0}", "In gioco: {0}",
             "Em jogo: {0}", "В игре: {0}", "游戏中：{0}", "ゲーム中: {0}"],
-        ["Status_Hidden"] = [
-            "Overlay hidden. Press {0} to show it again.",
-            "Overlay gizlendi. {0} ile geri açabilirsin.",
-            "Overlay ausgeblendet. Mit {0} wieder einblenden.",
-            "Overlay oculto. Pulsa {0} para mostrarlo de nuevo.",
-            "Overlay masqué. Appuyez sur {0} pour le réafficher.",
-            "Overlay nascosto. Premi {0} per mostrarlo di nuovo.",
-            "Overlay oculto. Pressione {0} para mostrá-lo novamente.",
-            "Оверлей скрыт. Нажмите {0}, чтобы показать снова.",
-            "叠加层已隐藏。按 {0} 重新显示。",
-            "オーバーレイを非表示にしました。{0} で再表示します。"],
         ["Status_Shown"] = [
             "Overlay is on screen.", "Overlay ekranda.", "Overlay wird angezeigt.", "El overlay está en pantalla.",
             "L'overlay est affiché.", "L'overlay è sullo schermo.", "O overlay está na tela.", "Оверлей на экране.",

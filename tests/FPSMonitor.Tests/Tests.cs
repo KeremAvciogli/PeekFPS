@@ -7,6 +7,55 @@ namespace FPSMonitor.Tests;
 
 public class SettingsTests
 {
+    [Theory]
+    [InlineData(ShowMode.Game)]
+    [InlineData(ShowMode.Always)]
+    public void Hotkey_turns_the_choice_to_never_and_back(ShowMode choice)
+    {
+        var s = new Settings { Show = choice };
+        s.ToggleShow();
+        Assert.Equal(ShowMode.Never, s.Show);
+        s.ToggleShow();
+        Assert.Equal(choice, s.Show);
+    }
+
+    [Fact]
+    public void Hotkey_from_never_goes_to_while_gaming_when_nothing_was_remembered()
+    {
+        var s = new Settings { Show = ShowMode.Never };
+        s.ToggleShow();
+        Assert.Equal(ShowMode.Game, s.Show);
+    }
+
+    [Fact]
+    public void A_choice_made_in_the_window_after_the_hotkey_counts_at_once()
+    {
+        var s = new Settings { Show = ShowMode.Game };
+        s.ToggleShow();               // hotkey: Never
+        s.Show = ShowMode.Always;     // the window: Always, nothing hidden left over
+        Assert.Equal(ShowMode.Always, s.Show);
+        s.ToggleShow();               // hotkey: Never again, remembering Always
+        s.ToggleShow();
+        Assert.Equal(ShowMode.Always, s.Show);
+    }
+
+    [Fact]
+    public void Choice_and_remembered_choice_survive_a_restart()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"peekfps-{Guid.NewGuid():N}.json");
+        try
+        {
+            var s = new Settings { Show = ShowMode.Always };
+            s.ToggleShow();
+            s.Save(path);
+            var loaded = Settings.Load(path);
+            Assert.Equal(ShowMode.Never, loaded.Show);
+            loaded.ToggleShow();
+            Assert.Equal(ShowMode.Always, loaded.Show);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void Presets_sit_flush_against_the_edge_of_any_monitor()
     {

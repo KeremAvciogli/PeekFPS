@@ -14,6 +14,7 @@
 # g) drives the settings window and saves dist\window-<version>-Standard.png and -Advanced.png.
 # h) (with -NoGame) shows the overlay on the desktop ("Always") and checks each preset touches the screen edges, in a
 #    screenshot (first painted pixel); saves a close-up of the top-left corner as dist\corner-<version>-TL.png.
+# j) presses the show/hide hotkey with the settings window open: the "When to show it?" choice and the overlay follow it.
 # i1-i3) run this setup with its wizard (Repair) over the installed app and the start-with-Windows launcher; start with
 #    Windows is put back as it was (on: the new Run entry and task).
 param([string]$Tag, [string]$Setup, [switch]$AutoGame, [switch]$NoGame)
@@ -186,6 +187,14 @@ public static class ReleaseCheckWin {
         uint pid;
         GetWindowThreadProcessId(GetForegroundWindow(), out pid);
         return (int)pid;
+    }
+
+    // For j): presses Ctrl+Shift+O as the keyboard would (this script runs elevated like the app, so the input reaches it).
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    public static void PressHotkey() {
+        byte[] keys = { 0x11, 0x10, 0x4F }; // Ctrl, Shift, O
+        foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
+        for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
     }
 
     // For g): the window's centre in physical pixels (x, y).
@@ -395,10 +404,10 @@ Check 'a0b) 1.5.0 üzerine, otomatik başlatma açıkken' {
         $a = if ($t) { $t.Actions[0] }
         # The 1.5.0 logon task becomes the 1.8.0 pair: an on-demand task (no trigger) and the launcher in the Run key.
         $taskOk = $r.Tasks.Count -eq 1 -and $t -and $a.Execute -eq "$($r.Dir)\PeekFPS.exe" -and $a.Arguments -eq '--tray' -and
-            $t.Principal.RunLevel -eq 'Highest' -and @($t.Triggers).Count -eq 0 -and $r.Run -eq "`"$($r.Dir)\PeekFPSStart.exe`""
+            $t.Principal.RunLevel -eq 'Highest' -and @($t.Triggers | Where-Object { $_ }).Count -eq 0 -and $r.Run -eq "`"$($r.Dir)\PeekFPSStart.exe`""
         $ok = $taskOk -and $r.Moved -and $r.OldLinks -eq 0 -and $r.NewLink -and $r.Sessions.Count -eq 0 -and "$($r.Entries)" -eq 'PeekFPS' -and -not $r.OldExe
         return $ok, ("görevler: $($r.Tasks.TaskName -join ', '); PeekFPS: $($a.Execute) $($a.Arguments), yetki $($t.Principal.RunLevel), " +
-            "tetikleyici: $(@($t.Triggers).Count), Run: $($r.Run); " +
+            "tetikleyici: $(@($t.Triggers | Where-Object { $_ }).Count), Run: $($r.Run); " +
             "ayarlar ve error.log taşındı: $($r.Moved); eski kısayol: $($r.OldLinks), PeekFPS kısayolu: $($r.NewLink); " +
             "kalan eski oturum: $($r.Sessions -join ', '); kaldırma kaydı: $($r.Entries -join ', '); FPSMonitor.exe kaldı: $($r.OldExe)")
     }
@@ -474,9 +483,9 @@ Check 'd) Otomatik başlatma: Run kaydı başlatıcıyı, o da görevi açar' {
     # Only the user's Run entry, never an elevated exe in a Run key (that would ask UAC at every logon).
     $others = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' |
         ForEach-Object { (Get-ItemProperty $_).PSObject.Properties | Where-Object { "$($_.Value)" -like '*PeekFPS*' -and $_.Name -ne 'PeekFPS' } })
-    $ok = $t.Principal.RunLevel -eq 'Highest' -and $a.Execute -eq $script:exe -and $a.Arguments -eq '--tray' -and @($t.Triggers).Count -eq 0 -and
+    $ok = $t.Principal.RunLevel -eq 'Highest' -and $a.Execute -eq $script:exe -and $a.Arguments -eq '--tray' -and @($t.Triggers | Where-Object { $_ }).Count -eq 0 -and
         $run -eq "`"$launcher`"" -and $info.FileDescription -eq 'PeekFPS' -and $info.ProductName -eq 'PeekFPS' -and $others.Count -eq 0
-    return $ok, ("görev: en yüksek yetki $($t.Principal.RunLevel), tetikleyici $(@($t.Triggers).Count), komut $($a.Execute) $($a.Arguments); " +
+    return $ok, ("görev: en yüksek yetki $($t.Principal.RunLevel), tetikleyici $(@($t.Triggers | Where-Object { $_ }).Count), komut $($a.Execute) $($a.Arguments); " +
         "Run: $run; başlatıcı açıklaması/ürün: $($info.FileDescription)/$($info.ProductName); başka Run kaydı: $($others.Count)")
 }
 
@@ -735,15 +744,72 @@ Check 'h) Hazır konumlar ekran kenarına bitişik, ilk pikselden boyalı (masa�
     return $ok, ($out -join '; ')
 }
 
+# j) The hotkey changes the "When to show it?" choice itself: Always -> Never (window ticks it, overlay goes) -> Always,
+# and a choice clicked in the window after the hotkey counts at once. Desktop, so no game is needed. Settings put back.
+Check 'j) Kısayol görünme seçimini değiştirir, pencereden seçim hemen geçerli' {
+    $backup = "$settings.release-check"
+    $had = Test-Path $settings
+    if ($had) { Copy-Item $settings $backup -Force }
+    $out = @()
+    try {
+        $s = if ($had) { Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json } else { New-Object PSObject }
+        foreach ($p in @{ Show = 1; ShowBefore = $null; Hotkey = 'Ctrl+Shift+O'; Advanced = $false; X = 0; Y = 0; Free = $false }.GetEnumerator()) {
+            $s | Add-Member -NotePropertyName $p.Key -NotePropertyValue $p.Value -Force
+        }
+        New-Item -ItemType Directory $data -Force | Out-Null
+        $s | ConvertTo-Json -Depth 10 | Set-Content $settings -Encoding UTF8
+
+        $script:app = Start-App ''
+        $script:win = $null
+        $found = WaitFor {
+            $script:win = @($Auto::RootElement.FindAll('Children', (Where-Uia ($Auto::ProcessIdProperty) $script:app.Id)) |
+                Where-Object { ById $_ 'ShowNeverRadio' }) | Select-Object -First 1
+            [bool]$script:win
+        } 20
+        if (-not $found) { return $false, 'ayar penceresi 20 sn içinde açılmadı' }
+        function Ticked([string]$id) { (ById $script:win $id).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected }
+        function Shown { $null -ne [ReleaseCheckWin]::OverlayRect($script:app.Id) }
+        function Saved { (Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json).Show }
+        $ok = WaitFor { Shown } 10
+        $out += "başta Hep göster, overlay görünür: $ok"
+        [ReleaseCheckWin]::PressHotkey()
+        $hidden = WaitFor { (Ticked 'ShowNeverRadio') -and -not (Shown) -and (Saved) -eq 2 } 5
+        $out += "kısayol: Gösterme işaretli, overlay gizli, dosyada Gösterme: $hidden"
+        [ReleaseCheckWin]::PressHotkey()
+        $back = WaitFor { (Ticked 'ShowAlwaysRadio') -and (Shown) -and (Saved) -eq 1 } 5
+        $out += "kısayol yine: Hep göster işaretli, overlay görünür: $back"
+        [ReleaseCheckWin]::PressHotkey()
+        $hiddenAgain = WaitFor { -not (Shown) } 5
+        (ById $script:win 'ShowAlwaysRadio').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        $picked = WaitFor { (Shown) -and (Saved) -eq 1 } 5
+        $out += "kısayolla gizlenince ($hiddenAgain) pencereden Hep göster: overlay görünür: $picked"
+        $ok = $ok -and $hidden -and $back -and $hiddenAgain -and $picked
+        (Start-App '--quit').WaitForExit()
+        $ok = $ok -and $script:app.WaitForExit(15000)
+    }
+    finally {
+        if ($script:app -and -not $script:app.HasExited) { (Start-App '--quit').WaitForExit(); $script:app.WaitForExit(15000) | Out-Null }
+        if ($had) { Move-Item $backup $settings -Force } else { Remove-Item $settings -ErrorAction SilentlyContinue }
+    }
+    return $ok, ($out -join '; ')
+}
+
 # i) This setup's own wizard over the installed app (same version, so Repair is the choice), driven as a user would,
 # in English so the texts are known. Messages boxes of the setup count as questions; none may appear.
 function Visible($w, [string]$cls) { @($w.FindAll('Descendants', (Where-Uia ($Auto::ClassNameProperty) $cls)) | Where-Object { -not $_.Current.IsOffscreen }) }
 function Hwnd($e) { [IntPtr]$e.Current.NativeWindowHandle }
 function WizardButton($w, [string]$name) { Visible $w 'TNewButton' | Where-Object { $_.Current.Name -match "^&?$name" -and $_.Current.IsEnabled } | Select-Object -First 1 }
-function Questions([int]$tmpPid) { @($Auto::RootElement.FindAll('Children', (Where-Uia ($Auto::ProcessIdProperty) $tmpPid)) | Where-Object { $_.Current.ClassName -eq '#32770' }) }
+# A message box is owned by the wizard, so UI Automation lists it under the wizard window, not on the desktop.
+function Questions($w, [int]$tmpPid) {
+    @(@($w.FindAll('Children', (Where-Uia ($Auto::ClassNameProperty) '#32770'))) +
+      @($Auto::RootElement.FindAll('Children', (Where-Uia ($Auto::ProcessIdProperty) $tmpPid)) | Where-Object { $_.Current.ClassName -eq '#32770' }) |
+      Where-Object { $_ })
+}
 function Run-Wizard([bool]$autostart) {
-    $r = [ordered]@{ Options = @(); Box = $null; BoxAfter = $null; Questions = @(); Finished = $false }
-    $p = Start-Process $setup -ArgumentList '/LANG=english' -PassThru
+    $r = [ordered]@{ Options = @(); Box = $null; BoxAfter = $null; Questions = @(); Finished = $false; LaunchOff = $null; PawnIo = 'yok' }
+    $setupLog = Join-Path $env:TEMP "peekfps-wizard-$PID.log"
+    Remove-Item $setupLog -ErrorAction SilentlyContinue
+    $p = Start-Process $setup -ArgumentList '/LANG=english', "/LOG=`"$setupLog`"" -PassThru
     try {
         $script:wiz = $null
         if (-not (WaitFor { [bool]($script:wiz = $Auto::RootElement.FindFirst('Children', (Where-Uia ($Auto::ClassNameProperty) 'TWizardForm'))) } 30)) {
@@ -767,23 +833,36 @@ function Run-Wizard([bool]$autostart) {
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $installClicked = $false
         while ($clock.Elapsed.TotalSeconds -lt 240) {
-            $q = Questions $tmp
-            if ($q.Count) { $r.Questions = @($q | ForEach-Object { $_.Current.Name }); break }
+            $q = Questions $w $tmp
+            if ($q.Count) {
+                # Its text, then the wizard is closed by force (finally) instead of waiting on the box.
+                $r.Questions = @($q | ForEach-Object { (@($_.FindAll('Descendants', (Where-Uia ($Auto::ControlTypeProperty) ([Windows.Automation.ControlType]::Text))) |
+                    ForEach-Object { $_.Current.Name }) -join ' ') -replace '\s+', ' ' })
+                break
+            }
             if (-not $installClicked -and ($b = WizardButton $w 'Install')) { [Wizard]::Click((Hwnd $b)); $installClicked = $true }
             elseif ($b = WizardButton $w 'Finish') {
                 # The "Launch PeekFPS" box: off, the check starts the app itself.
-                foreach ($l in Visible $w 'TNewCheckListBox') { if (([Wizard]::Items((Hwnd $l))[0] -split '\|')[1] -eq 'True') { [Wizard]::Toggle((Hwnd $l), 0) } }
+                foreach ($l in Visible $w 'TNewCheckListBox') {
+                    if (([Wizard]::Items((Hwnd $l))[0] -split '\|')[1] -eq 'True') { [Wizard]::Toggle((Hwnd $l), 0); Start-Sleep -Milliseconds 300 }
+                    $r.LaunchOff = ([Wizard]::Items((Hwnd $l))[0] -split '\|')[1] -eq 'False'
+                }
                 [Wizard]::Click((Hwnd $b))
                 $r.Finished = $true
                 break
             }
             Start-Sleep -Milliseconds 500
         }
-        if (-not $p.WaitForExit(30000)) { throw 'kurulum 30 sn içinde kapanmadı' }
+        if (-not $r.Questions.Count -and -not $p.WaitForExit(30000)) { throw 'kurulum 30 sn içinde kapanmadı' }
     }
     finally {
         if (-not $p.HasExited) { Get-Process | Where-Object { $_.ProcessName -like 'PeekFPS-Setup*' } | Stop-Process -Force }
     }
+    # The PawnIO step (winget through cmd.exe): its exit code from the setup log; a failure is no question, only a code.
+    $lines = @(Get-Content $setupLog -ErrorAction SilentlyContinue)
+    $i = [Array]::FindIndex([string[]]$lines, [Predicate[string]] { param($l) $l -match 'Filename: .*cmd\.exe' })
+    if ($i -ge 0) { $r.PawnIo = (@($lines[$i..($i + 5)] | Where-Object { $_ -match 'exit code: (\S+)' } | ForEach-Object { $Matches[1] }) + 'kod yok')[0] }
+    Remove-Item $setupLog -ErrorAction SilentlyContinue
     [pscustomobject]$r
 }
 function Set-Autostart([string]$value) { (Start-App "--autostart $value").WaitForExit() }
@@ -805,6 +884,7 @@ Check 'i1) Setup kuruluyken: üç seçenek, Onar, açık PeekFPS sorusuz kapanı
     $kept = (Hash $settings) -eq $before
     return ($options -and $r.Finished -and $r.Questions.Count -eq 0 -and $closed -and $r.Box -eq $true -and $r.BoxAfter -eq $false -and $off -and $kept),
         ("seçenekler: $($o -join ' ; '); bitti: $($r.Finished); soru: $(if ($r.Questions.Count) { $r.Questions -join ', ' } else { 'yok' }); " +
+         "PawnIO adımı (winget) çıkış kodu: $($r.PawnIo); 'PeekFPS'i başlat' kaldırıldı: $($r.LaunchOff); " +
          "çalışan PeekFPS ve PresentMon kapandı: $closed; kutu geldi: $($r.Box), bırakıldı: $($r.BoxAfter); görev ve Run kaydı silindi: $off; ayarlar aynı: $kept")
 }
 Check 'i2) Onar: Görev Yöneticisi''nde devre dışıysa kutu kapalı gelir, işaretlenince Run kaydı ve görev gelir, işaret temizlenir' {
@@ -814,20 +894,23 @@ Check 'i2) Onar: Görev Yöneticisi''nde devre dışıysa kutu kapalı gelir, i�
     $t = Get-ScheduledTask -TaskPath '\' -TaskName PeekFPS -ErrorAction SilentlyContinue
     $run = RunEntry
     $mark = Approved
-    $on = $t -and @($t.Triggers).Count -eq 0 -and $t.Actions[0].Execute -eq $script:exe -and $run -eq "`"$script:dir\PeekFPSStart.exe`"" -and -not $mark
+    $on = $t -and @($t.Triggers | Where-Object { $_ }).Count -eq 0 -and $t.Actions[0].Execute -eq $script:exe -and $run -eq "`"$script:dir\PeekFPSStart.exe`"" -and -not $mark
     return ($r.Finished -and $r.Questions.Count -eq 0 -and $r.Box -eq $false -and $r.BoxAfter -eq $true -and $on),
         ("bitti: $($r.Finished); soru: $(if ($r.Questions.Count) { $r.Questions -join ', ' } else { 'yok' }); kutu geldi: $($r.Box), işaretlendi: $($r.BoxAfter); " +
-         "görev: $(if ($t) { "$($t.Actions[0].Execute), tetikleyici $(@($t.Triggers).Count)" } else { 'yok' }); Run: $run; devre dışı işareti: $(if ($mark) { 'kaldı' } else { 'temizlendi' })")
+         "görev: $(if ($t) { "$($t.Actions[0].Execute), tetikleyici $(@($t.Triggers | Where-Object { $_ }).Count)" } else { 'yok' }); Run: $run; devre dışı işareti: $(if ($mark) { 'kaldı' } else { 'temizlendi' })")
 }
 Check 'i3) Başlatıcı: devre dışıyken uygulamayı açmaz, etkinken UAC sormadan açar' {
+    Start-Sleep 3 # anything the wizard started after it closed
     Stop-RunningApp
     $launcher = "$script:dir\PeekFPSStart.exe"
-    $lastRun = (Get-ScheduledTaskInfo -TaskName PeekFPS).LastRunTime
     # Through Explorer, so it runs as the signed-in user without elevation, as Windows starts it at logon.
+    # The task's last run time tells whether the launcher started the app.
     Set-Approved 3
+    $lastRun = (Get-ScheduledTaskInfo -TaskName PeekFPS).LastRunTime
     Start-Process explorer.exe "`"$launcher`""
-    $openedWhileOff = WaitFor { [bool](Get-Process PeekFPS -ErrorAction SilentlyContinue) } 8
+    $openedWhileOff = WaitFor { (Get-Process PeekFPS -ErrorAction SilentlyContinue) -or (Get-ScheduledTaskInfo -TaskName PeekFPS).LastRunTime -gt $lastRun } 8
     Stop-RunningApp
+    $lastRun = (Get-ScheduledTaskInfo -TaskName PeekFPS).LastRunTime
     Set-Approved 2
     Start-Process explorer.exe "`"$launcher`""
     $opened = WaitFor { [bool](Get-Process PeekFPS -ErrorAction SilentlyContinue) } 20
