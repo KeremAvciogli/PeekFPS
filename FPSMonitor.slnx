@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/FPSMonitor/FPSMonitor.csproj" />
+    <Project Path="src/PeekFPSStart/PeekFPSStart.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FPSMonitor.Tests/FPSMonitor.Tests.csproj" />

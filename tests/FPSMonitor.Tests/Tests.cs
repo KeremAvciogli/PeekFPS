@@ -594,13 +594,34 @@ public class OverlayTests
         Assert.Contains(("CPU Core #1", "65°C"), OverlayWindow.Lines(s, hw, null, [("CPU Core #1", "65°C")]));
     }
 
+    static Native.RECT R(int l, int t, int r, int b) => new() { Left = l, Top = t, Right = r, Bottom = b };
+
     [Fact]
-    public void Widened_window_is_pulled_back_onto_its_screen()
+    public void Mode_switch_keeps_the_window_centre_and_stays_inside_the_work_area()
     {
-        Assert.Equal(100, MainWindow.FitLeft(100, 1240, 0, 1920));      // fits: stays
-        Assert.Equal(680, MainWindow.FitLeft(1000, 1240, 0, 1920));     // right edge would leave: pulled left
-        Assert.Equal(2600, MainWindow.FitLeft(3000, 1240, 1920, 3840)); // second monitor
-        Assert.Equal(0, MainWindow.FitLeft(200, 1240, 0, 1024));        // narrower than the window: left edge wins
+        var work = R(0, 0, 1920, 1032);
+        // Standard 800 -> Advanced 1240 in the middle of the screen: grows equally to both sides, centre unchanged.
+        Assert.Equal((340, 200), MainWindow.Recenter(R(560, 200, 1360, 900), 1240, 700, work));
+        // ... and back: shrinks around the same centre.
+        Assert.Equal((560, 200), MainWindow.Recenter(R(340, 200, 1580, 900), 800, 700, work));
+        // Against the right edge: the wider window would stick out, so it is pulled back to the edge.
+        Assert.Equal((680, 100), MainWindow.Recenter(R(1120, 100, 1920, 800), 1240, 700, work));
+        // Against the left edge.
+        Assert.Equal((0, 100), MainWindow.Recenter(R(0, 100, 800, 800), 1240, 700, work));
+        // Taller than before near the bottom (taskbar excluded): pulled up into the work area.
+        Assert.Equal((340, 232), MainWindow.Recenter(R(560, 400, 1360, 1032), 1240, 800, work));
+        // Wider than the screen: its left edge stays on the screen.
+        Assert.Equal((0, 0), MainWindow.Recenter(R(100, 0, 900, 700), 1240, 700, R(0, 0, 1024, 728)));
+    }
+
+    [Fact]
+    public void Mode_switch_works_on_a_second_monitor_left_of_the_first_at_another_dpi()
+    {
+        // Physical pixels: a 150 % 2560x1440 monitor at x -2560 (work area above a 72 px taskbar).
+        var work = R(-2560, 0, 0, 1368);
+        Assert.Equal((-2210, 300), MainWindow.Recenter(R(-1880, 300, -680, 1350), 1860, 1050, work)); // centre kept
+        Assert.Equal((-1860, 300), MainWindow.Recenter(R(-1200, 300, 0, 1350), 1860, 1050, work));    // right edge of that monitor
+        Assert.Equal((-2560, 300), MainWindow.Recenter(R(-2560, 300, -1360, 1350), 1860, 1050, work)); // its left edge
     }
 
     [Fact]
@@ -867,6 +888,28 @@ public class AutostartTests
         Assert.Equal("--tray", doc.Descendants(ns + "Arguments").Single().Value);
         Assert.Equal("PT0S", doc.Descendants(ns + "ExecutionTimeLimit").Single().Value);
         Assert.Equal("false", doc.Descendants(ns + "DisallowStartIfOnBatteries").Single().Value);
+    }
+
+    [Fact]
+    public void Task_has_no_trigger_of_its_own_and_runs_on_demand()
+    {
+        var doc = System.Xml.Linq.XDocument.Parse(Autostart.TaskXml(@"C:\PeekFPS\PeekFPS.exe", @"PC\kavci"));
+        var ns = doc.Root!.Name.Namespace;
+        Assert.Empty(doc.Descendants(ns + "LogonTrigger")); // the launcher in the Run key starts it, Task Manager can disable that
+        Assert.Empty(doc.Descendants(ns + "Triggers"));
+        Assert.Equal("true", doc.Descendants(ns + "AllowStartOnDemand").Single().Value);
+        Assert.Equal("HighestAvailable", doc.Descendants(ns + "RunLevel").Single().Value);
+    }
+
+    [Fact]
+    public void Task_manager_disabled_mark_is_an_odd_first_byte()
+    {
+        Assert.False(Autostart.Disabled(null));
+        Assert.False(Autostart.Disabled([]));
+        Assert.False(Autostart.Disabled([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+        Assert.True(Autostart.Disabled([3, 0, 0, 0, 0x10, 0x20, 0x30, 0x40, 1, 2, 3, 4]));
+        Assert.False(Autostart.Disabled([6, 0, 0, 0]));
+        Assert.True(Autostart.Disabled([7, 0, 0, 0]));
     }
 
     [Fact]

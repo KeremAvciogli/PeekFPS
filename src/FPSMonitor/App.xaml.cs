@@ -47,6 +47,8 @@ public partial class App : Application
         // Diagnostics only: no window, no tray icon, no single-instance lock; exit code = failed checks.
         if (e.Args.Contains("--selftest")) { Shutdown(SelfTest.Run()); return; }
         if (e.Args.Contains("--migrate")) { Migration.Run(); Shutdown(); return; } // run by the installer
+        int auto = Array.IndexOf(e.Args, "--autostart"); // --autostart on|off, run by the installer
+        if (auto >= 0) { Shutdown(Autostart.Run(auto + 1 < e.Args.Length ? e.Args[auto + 1] : null)); return; }
         int probe = Array.IndexOf(e.Args, "--fpsprobe"); // --fpsprobe <seconds>, default 60
         if (probe >= 0)
         {
@@ -82,10 +84,8 @@ public partial class App : Application
         hw = new HardwareSource();
         new Thread(SensorLoop) { IsBackground = true, Name = "sensors" }.Start();
         overlay = new OverlayWindow();
-        var command = Autostart.Command();
-        bool autostart = command != null;
-        if (Autostart.Stale(command)) try { Autostart.Set(true); } catch { } // the exe was moved: point the task here
-        main = new MainWindow(s, this, autostart);
+        if (Autostart.Stale(Autostart.Command())) try { Autostart.Set(true); } catch { } // the exe was moved: point the task here
+        main = new MainWindow(s, this);
 
         var menu = new WinForms.ContextMenuStrip();
         var open = menu.Items.Add("", null, (_, _) => ShowMain());
@@ -167,7 +167,9 @@ public partial class App : Application
         overlay.Show();
         var area = game ? Native.ClientRect(fg.Hwnd) : Native.MonitorOf(overlay.Hwnd, workArea: true);
         var r = Native.WindowRect(overlay.Hwnd);
-        var (x, y) = Settings.Place(s.X, s.Y, area, r.Right - r.Left, r.Bottom - r.Top, s.Free == true);
+        int w = r.Right - r.Left, h = r.Bottom - r.Top;
+        var (x, y) = Settings.Place(s.X, s.Y, area, w, h, s.Free == true);
+        overlay.SetEdges(x, y, w, h, area);
         Native.PlaceTopmost(overlay.Hwnd, x, y);
     }
 

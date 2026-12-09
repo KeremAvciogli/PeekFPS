@@ -15,7 +15,7 @@ public partial class MainWindow : Window
     readonly Settings s;
     readonly App app;
 
-    public MainWindow(Settings settings, App app, bool autostart)
+    public MainWindow(Settings settings, App app)
     {
         InitializeComponent();
         s = settings;
@@ -23,7 +23,6 @@ public partial class MainWindow : Window
         DataContext = s;
         (s.Advanced ? AdvancedRadio : StandardRadio).IsChecked = true;
         (s.Show switch { ShowMode.Always => ShowAlwaysRadio, ShowMode.Never => ShowNeverRadio, _ => ShowGameRadio }).IsChecked = true;
-        AutostartBox.IsChecked = autostart;
         HotkeyBox.Text = s.Hotkey;
         LanguageBox.ItemsSource = Lang.Languages.Select(l => l.Name).ToList();
         LanguageBox.SelectedIndex = Lang.Current.Index;
@@ -95,19 +94,6 @@ public partial class MainWindow : Window
         }
     }
 
-    void Autostart_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!loaded) return;
-        try { Autostart.Set(AutostartBox.IsChecked == true); }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, "PeekFPS", MessageBoxButton.OK, MessageBoxImage.Warning);
-            loaded = false;
-            AutostartBox.IsChecked = Autostart.Enabled;
-            loaded = true;
-        }
-    }
-
     void Size_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!loaded) return;
@@ -146,7 +132,8 @@ public partial class MainWindow : Window
     public void PlacePreview()
     {
         Preview.UpdateLayout();
-        double m = s.Free == true ? PreviewGap : 0; // same rule as Settings.Place
+        double m = s.Free == true ? PreviewGap : 0; // same rule as Settings.Place and the overlay's corners
+        Preview.CornerRadius = s.Free == true ? new CornerRadius(3) : OverlayWindow.Corners(s.X <= 0, s.Y <= 0, s.X >= 1, s.Y >= 1, 3);
         Canvas.SetLeft(Preview, m + s.X * Math.Max(0, Screen.Width - Preview.ActualWidth - 2 * m));
         Canvas.SetTop(Preview, m + s.Y * Math.Max(0, Screen.Height - Preview.ActualHeight - 2 * m));
     }
@@ -209,29 +196,37 @@ public partial class MainWindow : Window
 
     const double StandardWidth = 800;
 
-    // SaveLater (bubbling Checked) saves the mode. Advanced widens the window to the right; the settings stay where they were.
+    // SaveLater (bubbling Checked) saves the mode. The window grows and shrinks around its centre.
     void Mode_Changed(object sender, RoutedEventArgs e)
     {
         s.Advanced = AdvancedRadio.IsChecked == true;
+        // Not shown yet (startup): CenterScreen places it. Physical pixels throughout, so any monitor and DPI works.
+        var hwnd = IsVisible ? new WindowInteropHelper(this).Handle : IntPtr.Zero;
+        var before = hwnd != IntPtr.Zero ? Native.FrameRect(hwnd) : default;
+        var work = hwnd != IntPtr.Zero ? Native.MonitorOf(hwnd, workArea: true) : default; // the screen it is on now
         Sensors.Visibility = s.Advanced ? Visibility.Visible : Visibility.Collapsed;
         Width = StandardWidth + (s.Advanced ? Sensors.Width + Sensors.Margin.Left : 0);
-        KeepOnScreen();
+        if (hwnd != IntPtr.Zero)
+        {
+            UpdateLayout(); // the new width and the height SizeToContent gives it, now
+            var after = Native.FrameRect(hwnd);
+            var (x, y) = Recenter(before, after.Right - after.Left, after.Bottom - after.Top, work);
+            Native.MoveBy(hwnd, x - after.Left, y - after.Top);
+        }
         if (loaded && s.Advanced) app.LoadSensors(); // at startup App loads them when it shows the window
     }
 
-    /// <summary>Pulls the widened window back if its right edge would leave the screen it is on.</summary>
-    void KeepOnScreen()
+    /// <summary>
+    /// Top-left of a window of size w x h that keeps the centre of <paramref name="before"/>, moved back inside the work
+    /// area where it would stick out (a window wider than the area starts at its left edge). Visible frames, physical pixels.
+    /// </summary>
+    public static (int X, int Y) Recenter(Native.RECT before, int w, int h, Native.RECT work)
     {
-        if (PresentationSource.FromVisual(this)?.CompositionTarget is not { } target) return; // not shown yet: CenterScreen places it
-        var area = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
-        var fromDevice = target.TransformFromDevice;
-        double left = fromDevice.Transform(new Point(area.Left, 0)).X, right = fromDevice.Transform(new Point(area.Right, 0)).X;
-        Left = FitLeft(Left, Width, left, right);
+        static int Fit(int start, int size, int min, int max) => Math.Max(min, Math.Min(start, max - size));
+        int x = (int)Math.Round((before.Left + before.Right - w) / 2.0, MidpointRounding.AwayFromZero);
+        int y = (int)Math.Round((before.Top + before.Bottom - h) / 2.0, MidpointRounding.AwayFromZero);
+        return (Fit(x, w, work.Left, work.Right), Fit(y, h, work.Top, work.Bottom));
     }
-
-    /// <summary>The window's left edge after pulling it back so its right edge stays inside [areaLeft, areaRight].</summary>
-    public static double FitLeft(double left, double width, double areaLeft, double areaRight) =>
-        left + width > areaRight ? Math.Max(areaLeft, areaRight - width) : left;
 
     void Hotkey_Focus(object sender, KeyboardFocusChangedEventArgs e) => HotkeyBox.Text = "…";
 

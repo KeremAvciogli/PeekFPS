@@ -125,7 +125,7 @@ public static class SelfTest
         var ns = doc.Root!.Name.Namespace;
         bool ok = doc.Descendants(ns + "ExecutionTimeLimit").Single().Value == "PT0S"
                   && doc.Descendants(ns + "Arguments").Single().Value == "--tray";
-        string state = Autostart.Enabled ? "görev kurulu" : "görev kurulu değil";
+        string state = Autostart.Enabled ? "otomatik başlatma açık" : "otomatik başlatma kapalı";
         return new(name, ok ? Result.Pass : Result.Fail, ok ? $"geçerli ({state})" : "beklenen alanlar yok");
     }
 

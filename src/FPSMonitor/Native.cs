@@ -16,7 +16,8 @@ public static class Native
     public const int WM_HOTKEY = 0x0312;
     const int GWL_EXSTYLE = -20;
     const int WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
-    const uint SWP_NOSIZE = 0x1, SWP_NOACTIVATE = 0x10;
+    const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
+    const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
     const uint MONITOR_DEFAULTTOPRIMARY = 1, MONITOR_DEFAULTTONEAREST = 2;
     static readonly IntPtr HWND_TOPMOST = new(-1);
 
@@ -32,6 +33,7 @@ public static class Native
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref POINT point);
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
     [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out RECT value, int size);
 
     /// <summary>Mouse clicks pass through to the game; never steals focus, never in Alt-Tab.</summary>
     public static void SetClickThrough(IntPtr hwnd) =>
@@ -43,6 +45,18 @@ public static class Native
         SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
 
     public static RECT WindowRect(IntPtr hwnd) { GetWindowRect(hwnd, out var r); return r; }
+
+    /// <summary>The window as seen on screen, without the invisible resize borders Windows puts around it (physical pixels).</summary>
+    public static RECT FrameRect(IntPtr hwnd) =>
+        DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out var r, Marshal.SizeOf<RECT>()) == 0 ? r : WindowRect(hwnd);
+
+    /// <summary>Moves a window by (dx, dy) physical pixels; size, z-order and focus stay.</summary>
+    public static void MoveBy(IntPtr hwnd, int dx, int dy)
+    {
+        if (dx == 0 && dy == 0) return;
+        var r = WindowRect(hwnd);
+        SetWindowPos(hwnd, IntPtr.Zero, r.Left + dx, r.Top + dy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
 
     public static RECT MonitorOf(IntPtr hwnd, bool workArea)
     {

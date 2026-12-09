@@ -45,6 +45,7 @@ jobs:
       #  - SignPath project "PeekFPS", signing policy "release-signing" (manual approval by the approver),
       #    artifact configurations "exe" and "setup" with file metadata restrictions:
       #    ProductName = PeekFPS, ProductVersion = the csproj Version; PresentMon.exe is not signed (Intel already did)
+      #  - sign publish\PeekFPSStart.exe (start-with-Windows launcher, same metadata) together with PeekFPS.exe
       #  - add `actions: read` to permissions (the action downloads the artifact with github.token)
       #  - drop the SmartScreen line from the release notes below
       # build.ps1 made the installer from the unsigned exe, so the installer is made again from the signed exe.

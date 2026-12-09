@@ -10,13 +10,13 @@
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <Label Content="{Binding [Sens_Search], Source={x:Static local:Lang.Current}}" Target="{Binding ElementName=Search}" Padding="0,0,8,0"
                    VerticalAlignment="Center" />
-            <TextBox x:Name="Search" VerticalContentAlignment="Center" TextChanged="Search_TextChanged" />
+            <TextBox x:Name="Search" x:FieldModifier="public" VerticalContentAlignment="Center" TextChanged="Search_TextChanged" />
         </DockPanel>
         <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" Opacity="0.7" TextWrapping="Wrap"
                    Text="{Binding [Sens_Help], Source={x:Static local:Lang.Current}}" />
         <!-- Hardware (CPU, GPU, RAM), under it the sensor kinds as groups that open and close -->
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl x:Name="List" Margin="0,0,12,0">
+            <ItemsControl x:Name="List" x:FieldModifier="public" Margin="0,0,12,0">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Margin="0,0,0,8">

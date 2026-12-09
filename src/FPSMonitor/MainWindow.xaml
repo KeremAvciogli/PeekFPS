@@ -127,8 +127,6 @@
                         <RadioButton x:Name="ShowNeverRadio" GroupName="Show" Checked="Show_Changed"
                                      Content="{Binding [Show_Never], Source={x:Static local:Lang.Current}}" />
                     </WrapPanel>
-                    <CheckBox x:Name="AutostartBox" Checked="Autostart_Changed" Unchecked="Autostart_Changed"
-                              Content="{Binding [Opt_Autostart], Source={x:Static local:Lang.Current}}" />
 
                 </StackPanel>
 

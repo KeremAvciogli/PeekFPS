@@ -33,6 +33,19 @@ public partial class OverlayWindow : Window
         UpdateLayout(); // resize now so placement uses the new size
     }
 
+    public const double Radius = 4;
+
+    /// <summary>
+    /// Rounded corners, except where the panel touches an edge of its screen (or game): there a round corner would leave
+    /// the screen's own pixels showing in the corner, so every corner on a touching side is square.
+    /// </summary>
+    public static CornerRadius Corners(bool left, bool top, bool right, bool bottom, double radius = Radius) => new(
+        left || top ? 0 : radius, top || right ? 0 : radius, right || bottom ? 0 : radius, bottom || left ? 0 : radius);
+
+    /// <summary>Squares the corners on the sides that touch the area (physical pixels, as Settings.Place works).</summary>
+    public void SetEdges(int x, int y, int w, int h, Native.RECT area) =>
+        Frame.CornerRadius = Corners(x <= area.Left, y <= area.Top, x + w >= area.Right, y + h >= area.Bottom);
+
     /// <summary>Text colour choices: "colorful" keeps per-metric label colours, the others colour the whole overlay.</summary>
     public static readonly (string Code, string Hex)[] TextColors =
     [

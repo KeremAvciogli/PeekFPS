@@ -33,6 +33,9 @@ if (Test-Path publish) {
 dotnet publish src\FPSMonitor -c Release -r win-x64 --self-contained -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
 if ($LASTEXITCODE) { throw 'Publish failed' }
+# The start-with-Windows launcher (HKCU Run -> on-demand scheduled task), a few KB of .NET Framework 4.8.
+dotnet build src\PeekFPSStart -c Release "-p:Version=$version" -o publish
+if ($LASTEXITCODE) { throw 'Launcher build failed' }
 
 if ($SelfTest) {
     $report = "$env:APPDATA\PeekFPS\selftest.txt"

@@ -12,7 +12,10 @@
 # measurement and restores the file afterwards. Exit code = failed checks.
 # a0) first installs 1.5.0, the last version named FPSMonitor (dist\v1.5.0\, downloaded with gh when missing).
 # g) drives the settings window and saves dist\window-<version>-Standard.png and -Advanced.png.
-# h) (with -NoGame) shows the overlay on the desktop ("Always") and checks each preset touches the screen edges.
+# h) (with -NoGame) shows the overlay on the desktop ("Always") and checks each preset touches the screen edges, in a
+#    screenshot (first painted pixel); saves a close-up of the top-left corner as dist\corner-<version>-TL.png.
+# i1-i3) run this setup with its wizard (Repair) over the installed app and the start-with-Windows launcher; start with
+#    Windows is put back as it was (on: the new Run entry and task).
 param([string]$Tag, [string]$Setup, [switch]$AutoGame, [switch]$NoGame)
 if ($AutoGame -and $NoGame) { throw '-AutoGame ve -NoGame birlikte kullanılamaz' }
 $ErrorActionPreference = 'Stop'
@@ -115,7 +118,7 @@ function Hash([string]$path) { if (Test-Path $path) { (Get-FileHash $path).Hash 
 
 # For f): is the app's overlay window shown, wholly on one screen, and which process owns the foreground window.
 # For g): a picture of a window and its size.
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+Add-Type -ReferencedAssemblies System.Drawing, Accessibility -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class ReleaseCheckWin {
@@ -184,6 +187,92 @@ public static class ReleaseCheckWin {
         GetWindowThreadProcessId(GetForegroundWindow(), out pid);
         return (int)pid;
     }
+
+    // For g): the window's centre in physical pixels (x, y).
+    public static double[] Centre(IntPtr h) {
+        SetThreadDpiAwarenessContext(new IntPtr(-4));
+        RECT r;
+        GetWindowRect(h, out r);
+        return new[] { (r.Left + r.Right) / 2.0, (r.Top + r.Bottom) / 2.0 };
+    }
+
+    // For h): the overlay's window rectangle (left, top, right, bottom), physical pixels; null when not shown.
+    public static int[] OverlayRect(int pid) {
+        SetThreadDpiAwarenessContext(new IntPtr(-4));
+        for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, null, "PeekFPS Overlay")) != IntPtr.Zero; ) {
+            uint owner;
+            GetWindowThreadProcessId(h, out owner);
+            RECT r;
+            if (owner == pid && IsWindowVisible(h) && GetWindowRect(h, out r)) return new[] { r.Left, r.Top, r.Right, r.Bottom };
+        }
+        return null;
+    }
+
+    // For h): in a screenshot of the overlay's rectangle, how many pixels each corner (TL, TR, BR, BL) is from the first
+    // pixel painted in the background colour, walking diagonally inwards; 0 = painted from the very first pixel.
+    // Optionally saves a 20x close-up of the 16x16 pixels at the top-left corner.
+    public static int[] CornerGaps(int[] r, int bg, string closeUp) {
+        SetThreadDpiAwarenessContext(new IntPtr(-4));
+        int w = r[2] - r[0], h = r[3] - r[1];
+        using (var bmp = new System.Drawing.Bitmap(w, h)) {
+            using (var g = System.Drawing.Graphics.FromImage(bmp)) g.CopyFromScreen(r[0], r[1], 0, 0, bmp.Size);
+            if (closeUp != null) {
+                using (var z = new System.Drawing.Bitmap(320, 320))
+                using (var g = System.Drawing.Graphics.FromImage(z)) {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                    g.DrawImage(bmp, new System.Drawing.Rectangle(0, 0, 320, 320), new System.Drawing.Rectangle(0, 0, 16, 16), System.Drawing.GraphicsUnit.Pixel);
+                    z.Save(closeUp, System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+            var gaps = new int[4];
+            int[][] corners = { new[] { 0, 0, 1, 1 }, new[] { w - 1, 0, -1, 1 }, new[] { w - 1, h - 1, -1, -1 }, new[] { 0, h - 1, 1, -1 } };
+            for (int c = 0; c < 4; c++) {
+                int x = corners[c][0], y = corners[c][1], d = 0;
+                while (d < 8 && (bmp.GetPixel(x, y).ToArgb() & 0xFFFFFF) != bg) { x += corners[c][2]; y += corners[c][3]; d++; }
+                gaps[c] = d;
+            }
+            return gaps;
+        }
+    }
+}
+
+// For i): the installer's wizard. Its controls are Delphi windows that UI Automation shows only as panes, so lists are
+// read through MSAA and buttons and check boxes are clicked with window messages, as a mouse click would.
+public static class Wizard {
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out object acc);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, ref RECT r);
+
+    static Accessibility.IAccessible Acc(IntPtr h) {
+        Guid iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
+        object o;
+        AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref iid, out o);
+        return (Accessibility.IAccessible)o;
+    }
+
+    // Items of a check list box (check boxes or radio buttons): "name|checked|enabled".
+    public static string[] Items(IntPtr h) {
+        var a = Acc(h);
+        var list = new System.Collections.Generic.List<string>();
+        for (int i = 1; i <= a.accChildCount; i++) {
+            int st = (int)a.get_accState(i);
+            list.Add(a.get_accName(i) + "|" + ((st & 0x10) != 0) + "|" + ((st & 0x1) == 0));
+        }
+        return list.ToArray();
+    }
+
+    // A click on the check box at the left end of the item's row.
+    public static void Toggle(IntPtr h, int index) {
+        var r = new RECT();
+        SendMessage(h, 0x198, new IntPtr(index), ref r); // LB_GETITEMRECT
+        var at = new IntPtr(((r.T + r.B) / 2 << 16) | (r.L + 10));
+        SendMessage(h, 0x201, new IntPtr(1), at); // WM_LBUTTONDOWN
+        SendMessage(h, 0x202, IntPtr.Zero, at);   // WM_LBUTTONUP
+    }
+
+    public static void Click(IntPtr button) { SendMessage(button, 0xF5, IntPtr.Zero, IntPtr.Zero); } // BM_CLICK
 }
 '@
 
@@ -207,7 +296,21 @@ $settingsBefore = Hash $(if (Test-Path $settings) { $settings } else { "$env:APP
 # The startup task is the real one; afterwards it is as the user had it (on = the PeekFPS task for the installed exe).
 # PowerShell unrolls a function's array, and one task alone (a CimInstance) has no Count: callers wrap it in @().
 function StartupTasks { Get-ScheduledTask -TaskPath '\' | Where-Object { $_.TaskName -in 'PeekFPS', 'FPSMonitor' } }
-function Remove-StartupTasks { foreach ($n in 'PeekFPS', 'FPSMonitor') { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue } }
+# Since 1.8.0 start with Windows is also the Run entry (the launcher) and Task Manager's enabled/disabled mark.
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$approvedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+function RunEntry { (Get-ItemProperty $runKey -Name PeekFPS -ErrorAction SilentlyContinue).PeekFPS }
+function Approved { (Get-ItemProperty $approvedKey -Name PeekFPS -ErrorAction SilentlyContinue).PeekFPS }
+function Remove-StartupTasks {
+    foreach ($n in 'PeekFPS', 'FPSMonitor') { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue }
+    Remove-ItemProperty $runKey -Name PeekFPS -ErrorAction SilentlyContinue
+    Remove-ItemProperty $approvedKey -Name PeekFPS -ErrorAction SilentlyContinue
+}
+# Task Manager's "disabled" mark: 03 and a time stamp (02 = enabled).
+function Set-Approved([byte]$first) {
+    New-Item $approvedKey -Force -ErrorAction SilentlyContinue | Out-Null
+    Set-ItemProperty $approvedKey -Name PeekFPS -Type Binary -Value ([byte[]](@($first, 0, 0, 0) + [BitConverter]::GetBytes([DateTime]::Now.ToFileTime())))
+}
 
 # Creates the startup task as the app does (Autostart.TaskXml, the same in 1.5.0); $true when schtasks succeeded.
 function New-StartupTask([string]$name, [string]$exe) {
@@ -259,6 +362,7 @@ function Update-From150([bool]$autostart) {
         [pscustomobject]@{
             Dir      = $dir
             Tasks    = @(StartupTasks)
+            Run      = RunEntry
             Moved    = (Test-Path "$tmp\PeekFPS\error.log") -and -not (Test-Path "$tmp\FPSMonitor") -and
                        (Get-Content "$tmp\PeekFPS\settings.json" -Raw -ErrorAction SilentlyContinue) -match '"FontSize": 20'
             OldLinks = @("$menu\FPSMonitor.lnk", "$env:PUBLIC\Desktop\FPSMonitor.lnk" | Where-Object { Test-Path $_ }).Count
@@ -276,10 +380,12 @@ function Update-From150([bool]$autostart) {
 }
 
 $hadTask = @(StartupTasks).Count -gt 0
+$approvedBefore = Approved # put back at the end, byte for byte
 Check 'a0a) 1.5.0 üzerine, otomatik başlatma kapalıyken' {
     if (-not (Test-Path $oldSetup)) { return $false, "1.5.0 setup yok: $oldSetup" }
     $r = Update-From150 $false
-    return ($r.Tasks.Count -eq 0), "güncellemeden sonra görev: $(if ($r.Tasks.Count) { $r.Tasks.TaskName -join ', ' } else { 'yok' })"
+    return ($r.Tasks.Count -eq 0 -and -not $r.Run),
+        "güncellemeden sonra görev: $(if ($r.Tasks.Count) { $r.Tasks.TaskName -join ', ' } else { 'yok' }), Run kaydı: $(if ($r.Run) { $r.Run } else { 'yok' })"
 }
 Check 'a0b) 1.5.0 üzerine, otomatik başlatma açıkken' {
     if (-not (Test-Path $oldSetup)) { return $false, "1.5.0 setup yok: $oldSetup" }
@@ -287,10 +393,12 @@ Check 'a0b) 1.5.0 üzerine, otomatik başlatma açıkken' {
         $r = Update-From150 $true
         $t = $r.Tasks | Where-Object { $_.TaskName -eq 'PeekFPS' }
         $a = if ($t) { $t.Actions[0] }
+        # The 1.5.0 logon task becomes the 1.8.0 pair: an on-demand task (no trigger) and the launcher in the Run key.
         $taskOk = $r.Tasks.Count -eq 1 -and $t -and $a.Execute -eq "$($r.Dir)\PeekFPS.exe" -and $a.Arguments -eq '--tray' -and
-            $t.Principal.RunLevel -eq 'Highest' -and $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger'
+            $t.Principal.RunLevel -eq 'Highest' -and @($t.Triggers).Count -eq 0 -and $r.Run -eq "`"$($r.Dir)\PeekFPSStart.exe`""
         $ok = $taskOk -and $r.Moved -and $r.OldLinks -eq 0 -and $r.NewLink -and $r.Sessions.Count -eq 0 -and "$($r.Entries)" -eq 'PeekFPS' -and -not $r.OldExe
-        return $ok, ("görevler: $($r.Tasks.TaskName -join ', '); PeekFPS: $($a.Execute) $($a.Arguments), yetki $($t.Principal.RunLevel); " +
+        return $ok, ("görevler: $($r.Tasks.TaskName -join ', '); PeekFPS: $($a.Execute) $($a.Arguments), yetki $($t.Principal.RunLevel), " +
+            "tetikleyici: $(@($t.Triggers).Count), Run: $($r.Run); " +
             "ayarlar ve error.log taşındı: $($r.Moved); eski kısayol: $($r.OldLinks), PeekFPS kısayolu: $($r.NewLink); " +
             "kalan eski oturum: $($r.Sessions -join ', '); kaldırma kaydı: $($r.Entries -join ', '); FPSMonitor.exe kaldı: $($r.OldExe)")
     }
@@ -356,15 +464,20 @@ Check 'c3) Normal kapanınca PeekFPS ETW oturumu kalmıyor' {
     return ($left.Count -eq 0 -and $pmGone), "$detail; PresentMon kapandı: $pmGone"
 }
 
-Check 'd) Otomatik başlatma görevi, UAC sormadan' {
+Check 'd) Otomatik başlatma: Run kaydı başlatıcıyı, o da görevi açar' {
     $t = Get-ScheduledTask -TaskPath '\' -TaskName PeekFPS -ErrorAction SilentlyContinue
-    if (-not $t) { return $false, 'görev yok ("Windows ile başlat" kapalı mı?)' }
+    if (-not $t) { return $false, 'görev yok (setup''ta "Windows açılınca arka planda başlat" kapalı mı?)' }
     $a = $t.Actions[0]
-    $logon = $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger'
-    $runKeys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' |
-        ForEach-Object { (Get-ItemProperty $_).PSObject.Properties | Where-Object { "$($_.Value)" -like '*PeekFPS*' } })
-    $ok = $t.Principal.RunLevel -eq 'Highest' -and $a.Execute -eq $script:exe -and $a.Arguments -eq '--tray' -and $logon -and $runKeys.Count -eq 0
-    return $ok, "oturum açılışında, en yüksek yetki: $($t.Principal.RunLevel), komut: $($a.Execute) $($a.Arguments), Run anahtarında kayıt: $($runKeys.Count)"
+    $run = RunEntry
+    $launcher = "$script:dir\PeekFPSStart.exe"
+    $info = (Get-Item $launcher -ErrorAction SilentlyContinue).VersionInfo
+    # Only the user's Run entry, never an elevated exe in a Run key (that would ask UAC at every logon).
+    $others = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' |
+        ForEach-Object { (Get-ItemProperty $_).PSObject.Properties | Where-Object { "$($_.Value)" -like '*PeekFPS*' -and $_.Name -ne 'PeekFPS' } })
+    $ok = $t.Principal.RunLevel -eq 'Highest' -and $a.Execute -eq $script:exe -and $a.Arguments -eq '--tray' -and @($t.Triggers).Count -eq 0 -and
+        $run -eq "`"$launcher`"" -and $info.FileDescription -eq 'PeekFPS' -and $info.ProductName -eq 'PeekFPS' -and $others.Count -eq 0
+    return $ok, ("görev: en yüksek yetki $($t.Principal.RunLevel), tetikleyici $(@($t.Triggers).Count), komut $($a.Execute) $($a.Arguments); " +
+        "Run: $run; başlatıcı açıklaması/ürün: $($info.FileDescription)/$($info.ProductName); başka Run kaydı: $($others.Count)")
 }
 
 Check 'e) Bozuk ayar dosyası (geçici APPDATA)' {
@@ -462,7 +575,7 @@ $Auto = [Windows.Automation.AutomationElement]
 function Where-Uia($property, $value) { New-Object Windows.Automation.PropertyCondition($property, $value) }
 function ById($element, [string]$id) { $element.FindFirst('Descendants', (Where-Uia ($Auto::AutomationIdProperty) $id)) }
 function Expanders($element) { @($element.FindAll('Descendants', (Where-Uia ($Auto::ClassNameProperty) 'Expander'))) }
-Check 'g) Ayar penceresi: Standart → Gelişmiş → Standart, grup, arama, 1280x720' {
+Check 'g) Ayar penceresi: Standart → Gelişmiş → Standart, merkez, grup, arama, 1280x720' {
     $backup = "$settings.release-check"
     $had = Test-Path $settings
     if ($had) { Copy-Item $settings $backup -Force }
@@ -494,10 +607,25 @@ Check 'g) Ayar penceresi: Standart → Gelişmiş → Standart, grup, arama, 128
         }
         function Pick([string]$id) { (ById $win $id).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select() }
 
+        # The start-with-Windows box moved to the installer in 1.8.0.
+        $noAutostartBox = -not (ById $win 'AutostartBox')
         $fitStandard = Shot 'Standard'
+        # The window grows and shrinks around its centre (it opens centred, so nothing has to be pulled back on screen).
+        $centres = @(, [ReleaseCheckWin]::Centre($h))
         Pick 'AdvancedRadio'
         if (-not (WaitFor { (Expanders $win).Count -gt 0 } 20)) { return $false, 'Gelişmiş: sensör grupları 20 sn içinde gelmedi' }
         $fitAdvanced = Shot 'Advanced'
+        $centres += , [ReleaseCheckWin]::Centre($h)
+        # The search waits for a filled list: sensor rows present and their number steady for 1 s.
+        function SensorBoxes { @((ById $win 'Sensors').FindAll('Descendants', (Where-Uia ($Auto::ControlTypeProperty) ([Windows.Automation.ControlType]::CheckBox)))) }
+        $script:filled = 0
+        WaitFor {
+            $n = (SensorBoxes).Count
+            $steady = $n -gt 0 -and $n -eq $script:filled
+            $script:filled = $n
+            if (-not $steady) { Start-Sleep -Milliseconds 900 }
+            $steady
+        } 20 | Out-Null
 
         $pattern = [Windows.Automation.ExpandCollapsePattern]::Pattern
         $group = Expanders $win | Where-Object { $_.GetCurrentPattern($pattern).Current.ExpandCollapseState -eq 'Expanded' } | Select-Object -First 1
@@ -514,14 +642,19 @@ Check 'g) Ayar penceresi: Standart → Gelişmiş → Standart, grup, arama, 128
         (ById $win 'Search').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Core')
         $script:hits = @()
         WaitFor {
-            $script:hits = @((ById $win 'Sensors').FindAll('Descendants', (Where-Uia ($Auto::ControlTypeProperty) ([Windows.Automation.ControlType]::CheckBox))) |
-                Where-Object { $_.Current.Name -match 'Core' })
+            $script:hits = @(SensorBoxes | Where-Object { $_.Current.Name -match 'Core' })
             $script:hits.Count -gt 0
         } 5 | Out-Null
 
         Pick 'StandardRadio'
         $back = WaitFor { -not ($x = ById $win 'Search') -or $x.Current.IsOffscreen } 5
         $fitBack = Shot 'Standard'
+        $centres += , [ReleaseCheckWin]::Centre($h)
+        $moved = 0
+        for ($i = 1; $i -lt $centres.Count; $i++) {
+            $moved = [Math]::Max($moved, [Math]::Max([Math]::Abs($centres[$i][0] - $centres[0][0]), [Math]::Abs($centres[$i][1] - $centres[0][1])))
+        }
+        $centred = $moved -le 2
 
         (Start-App '--quit').WaitForExit()
         $closedApp = $script:app.WaitForExit(15000)
@@ -530,9 +663,11 @@ Check 'g) Ayar penceresi: Standart → Gelişmiş → Standart, grup, arama, 128
         if ($script:app -and -not $script:app.HasExited) { (Start-App '--quit').WaitForExit(); $script:app.WaitForExit(15000) | Out-Null }
         if ($had) { Move-Item $backup $settings -Force } else { Remove-Item $settings -ErrorAction SilentlyContinue }
     }
-    $ok = $fitStandard -and $fitAdvanced -and $fitBack -and $toggled -and $script:hits.Count -gt 0 -and $back -and $closedApp
-    return $ok, ("Standart $($sizes['Standard']), Gelişmiş $($sizes['Advanced']) (en çok 1280x720); grup '$groupName' kapandı ve açıldı: $toggled; " +
-        "'Core' araması: $($script:hits.Count) sonuç; Standart'a dönünce panel gizli: $back; kapandı: $closedApp; " +
+    $ok = $fitStandard -and $fitAdvanced -and $fitBack -and $toggled -and $script:hits.Count -gt 0 -and $back -and $closedApp -and $centred -and $noAutostartBox
+    $centreText = ($centres | ForEach-Object { '{0:0.#},{1:0.#}' -f $_[0], $_[1] }) -join ' → '
+    return $ok, ("Standart $($sizes['Standard']), Gelişmiş $($sizes['Advanced']) (en çok 1280x720); merkez $centreText (en çok 2 px kayma, kayma $moved); " +
+        "grup '$groupName' kapandı ve açıldı: $toggled; liste $script:filled satır doldu, 'Core' araması: $($script:hits.Count) sonuç; " +
+        "Standart'a dönünce panel gizli: $back; otomatik başlatma kutusu yok: $noAutostartBox; kapandı: $closedApp; " +
         "ekran görüntüsü: $(($script:shots | Select-Object -Unique) -join ', ')")
 }
 
@@ -540,7 +675,7 @@ Check 'g) Ayar penceresi: Standart → Gelişmiş → Standart, grup, arama, 128
 # settings window is pressed. Each must put the overlay flush against the edges of its screen (work area, so above the
 # taskbar), in physical pixels, so it holds on any monitor and DPI. It starts from a dragged position, which must keep its
 # gap until a preset replaces it. The settings file is put back as in f).
-Check 'h) Hazır konumlar ekran kenarına bitişik (Hep göster, masaüstü)' {
+Check 'h) Hazır konumlar ekran kenarına bitişik, ilk pikselden boyalı (masaüstü)' {
     if (-not $NoGame) { return $null, 'atlandı (yalnız -NoGame ile)' }
     $backup = "$settings.release-check"
     $had = Test-Path $settings
@@ -548,7 +683,8 @@ Check 'h) Hazır konumlar ekran kenarına bitişik (Hep göster, masaüstü)' {
     $out = @()
     try {
         $s = if ($had) { Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json } else { New-Object PSObject }
-        foreach ($p in @{ Show = 1; X = 0.37; Y = 0.4; Free = $true; Advanced = $false }.GetEnumerator()) {
+        # A solid background (100 %) is exactly #101010 on screen, so the first painted pixel can be found in a screenshot.
+        foreach ($p in @{ Show = 1; X = 0.37; Y = 0.4; Free = $true; Advanced = $false; BackgroundOpacity = 100 }.GetEnumerator()) {
             $s | Add-Member -NotePropertyName $p.Key -NotePropertyValue $p.Value -Force
         }
         New-Item -ItemType Directory $data -Force | Out-Null
@@ -567,15 +703,25 @@ Check 'h) Hazır konumlar ekran kenarına bitişik (Hep göster, masaüstü)' {
         $ok = $e[0] -gt 0 -and $e[1] -gt 0
         $out += "sürüklenmiş konum sol/üst/sağ/alt $($e -join '/') (boşluk korunmalı)"
         # The edges that must be 0 (0 left, 1 top, 2 right, 3 bottom); top-centre also has left and right within 1 px.
-        foreach ($p in ('Pos_TL', 0, 1), ('Pos_TC', 1), ('Pos_TR', 2, 1), ('Pos_BL', 0, 3), ('Pos_BR', 2, 3)) {
-            (ById $script:win $p[0]).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        # Then the screenshot: each corner on a touching side (0 TL, 1 TR, 2 BR, 3 BL) must be painted from its first pixel.
+        $cornerNames = 'TL', 'TR', 'BR', 'BL'
+        foreach ($p in @{ Name = 'Pos_TL'; Edges = 0, 1; Corners = 0, 1, 3 }, @{ Name = 'Pos_TC'; Edges = , 1; Corners = 0, 1 },
+                       @{ Name = 'Pos_TR'; Edges = 2, 1; Corners = 0, 1, 2 }, @{ Name = 'Pos_BL'; Edges = 0, 3; Corners = 0, 3, 2 },
+                       @{ Name = 'Pos_BR'; Edges = 2, 3; Corners = 1, 2, 3 }) {
+            (ById $script:win $p.Name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
             Start-Sleep -Milliseconds 1500
             $e = [ReleaseCheckWin]::OverlayEdges($script:app.Id)
-            if (-not $e) { $ok = $false; $out += "$($p[0]): overlay yok"; continue }
-            $off = @($p[1..($p.Count - 1)] | Where-Object { $e[$_] -ne 0 })
-            $ok = $ok -and $off.Count -eq 0 -and ($p[0] -ne 'Pos_TC' -or [Math]::Abs($e[0] - $e[2]) -le 1)
-            $out += "$($p[0]) $($e -join '/')"
+            $r = [ReleaseCheckWin]::OverlayRect($script:app.Id)
+            if (-not $e -or -not $r) { $ok = $false; $out += "$($p.Name): overlay yok"; continue }
+            $closeUp = if ($p.Name -eq 'Pos_TL') { "$root\dist\corner-$version-TL.png" }
+            $gaps = [ReleaseCheckWin]::CornerGaps($r, 0x101010, $closeUp)
+            if ($closeUp) { $script:closeUp = $closeUp }
+            $off = @($p.Edges | Where-Object { $e[$_] -ne 0 })
+            $unpainted = @($p.Corners | Where-Object { $gaps[$_] -ne 0 })
+            $ok = $ok -and $off.Count -eq 0 -and $unpainted.Count -eq 0 -and ($p.Name -ne 'Pos_TC' -or [Math]::Abs($e[0] - $e[2]) -le 1)
+            $out += "$($p.Name) pencere $($e -join '/'), boyanmış ilk piksel köşede " + (($p.Corners | ForEach-Object { "$($cornerNames[$_]) $($gaps[$_])" }) -join ' ')
         }
+        $out += "sol üst yakın çekim: $script:closeUp"
         $free = (Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json).Free
         $ok = $ok -and $free -eq $false
         $out += "kaydedilen Free: $free"
@@ -588,6 +734,116 @@ Check 'h) Hazır konumlar ekran kenarına bitişik (Hep göster, masaüstü)' {
     }
     return $ok, ($out -join '; ')
 }
+
+# i) This setup's own wizard over the installed app (same version, so Repair is the choice), driven as a user would,
+# in English so the texts are known. Messages boxes of the setup count as questions; none may appear.
+function Visible($w, [string]$cls) { @($w.FindAll('Descendants', (Where-Uia ($Auto::ClassNameProperty) $cls)) | Where-Object { -not $_.Current.IsOffscreen }) }
+function Hwnd($e) { [IntPtr]$e.Current.NativeWindowHandle }
+function WizardButton($w, [string]$name) { Visible $w 'TNewButton' | Where-Object { $_.Current.Name -match "^&?$name" -and $_.Current.IsEnabled } | Select-Object -First 1 }
+function Questions([int]$tmpPid) { @($Auto::RootElement.FindAll('Children', (Where-Uia ($Auto::ProcessIdProperty) $tmpPid)) | Where-Object { $_.Current.ClassName -eq '#32770' }) }
+function Run-Wizard([bool]$autostart) {
+    $r = [ordered]@{ Options = @(); Box = $null; BoxAfter = $null; Questions = @(); Finished = $false }
+    $p = Start-Process $setup -ArgumentList '/LANG=english' -PassThru
+    try {
+        $script:wiz = $null
+        if (-not (WaitFor { [bool]($script:wiz = $Auto::RootElement.FindFirst('Children', (Where-Uia ($Auto::ClassNameProperty) 'TWizardForm'))) } 30)) {
+            throw 'kurulum penceresi 30 sn içinde açılmadı'
+        }
+        $w = $script:wiz
+        $tmp = $w.Current.ProcessId
+        Start-Sleep 1
+        $r.Options = [Wizard]::Items((Hwnd (Visible $w 'TNewCheckListBox')[0]))
+        $tasks = $null
+        for ($k = 0; $k -lt 4 -and -not $tasks; $k++) {
+            [Wizard]::Click((Hwnd (WizardButton $w 'Next')))
+            Start-Sleep 1
+            $tasks = Visible $w 'TNewCheckListBox' | Where-Object { [Wizard]::Items((Hwnd $_))[0] -like 'Start in the background with Windows|*' } | Select-Object -First 1
+        }
+        if (-not $tasks) { throw 'ek işlemler sayfası gelmedi' }
+        $r.Box = ([Wizard]::Items((Hwnd $tasks))[0] -split '\|')[1] -eq 'True'
+        if ($r.Box -ne $autostart) { [Wizard]::Toggle((Hwnd $tasks), 0); Start-Sleep -Milliseconds 300 }
+        $r.BoxAfter = ([Wizard]::Items((Hwnd $tasks))[0] -split '\|')[1] -eq 'True'
+        [Wizard]::Click((Hwnd (WizardButton $w 'Next')))
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $installClicked = $false
+        while ($clock.Elapsed.TotalSeconds -lt 240) {
+            $q = Questions $tmp
+            if ($q.Count) { $r.Questions = @($q | ForEach-Object { $_.Current.Name }); break }
+            if (-not $installClicked -and ($b = WizardButton $w 'Install')) { [Wizard]::Click((Hwnd $b)); $installClicked = $true }
+            elseif ($b = WizardButton $w 'Finish') {
+                # The "Launch PeekFPS" box: off, the check starts the app itself.
+                foreach ($l in Visible $w 'TNewCheckListBox') { if (([Wizard]::Items((Hwnd $l))[0] -split '\|')[1] -eq 'True') { [Wizard]::Toggle((Hwnd $l), 0) } }
+                [Wizard]::Click((Hwnd $b))
+                $r.Finished = $true
+                break
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        if (-not $p.WaitForExit(30000)) { throw 'kurulum 30 sn içinde kapanmadı' }
+    }
+    finally {
+        if (-not $p.HasExited) { Get-Process | Where-Object { $_.ProcessName -like 'PeekFPS-Setup*' } | Stop-Process -Force }
+    }
+    [pscustomobject]$r
+}
+function Set-Autostart([string]$value) { (Start-App "--autostart $value").WaitForExit() }
+function Stop-RunningApp { if (Get-Process PeekFPS -ErrorAction SilentlyContinue) { (Start-App '--quit').WaitForExit(); WaitFor { -not (Get-Process PeekFPS -ErrorAction SilentlyContinue) } 15 | Out-Null } }
+
+Check 'i1) Setup kuruluyken: üç seçenek, Onar, açık PeekFPS sorusuz kapanır, kutu açık gelir, kapatılınca kayıtlar silinir' {
+    Set-Autostart on
+    $before = Hash $settings
+    $script:app = Start-App '--tray'
+    if (-not (WaitFor { (PresentMons).Count -gt 0 } 15)) { return $false, 'PeekFPS''in PresentMon''u 15 sn içinde başlamadı' }
+    $pm = (PresentMons).Id
+    $r = Run-Wizard $false
+    $closed = $script:app.HasExited -and -not (Get-Process -Id $pm -ErrorAction SilentlyContinue)
+    # Same version: Repair enabled and picked, Uninstall offered, Update shown but off.
+    $o = $r.Options
+    $options = $o.Count -eq 3 -and $o[0] -like 'Repair*|True|True' -and $o[1] -eq 'Uninstall|False|True' -and $o[2] -like 'Update*|False|False'
+    $t = Get-ScheduledTask -TaskPath '\' -TaskName PeekFPS -ErrorAction SilentlyContinue
+    $off = -not $t -and -not (RunEntry)
+    $kept = (Hash $settings) -eq $before
+    return ($options -and $r.Finished -and $r.Questions.Count -eq 0 -and $closed -and $r.Box -eq $true -and $r.BoxAfter -eq $false -and $off -and $kept),
+        ("seçenekler: $($o -join ' ; '); bitti: $($r.Finished); soru: $(if ($r.Questions.Count) { $r.Questions -join ', ' } else { 'yok' }); " +
+         "çalışan PeekFPS ve PresentMon kapandı: $closed; kutu geldi: $($r.Box), bırakıldı: $($r.BoxAfter); görev ve Run kaydı silindi: $off; ayarlar aynı: $kept")
+}
+Check 'i2) Onar: Görev Yöneticisi''nde devre dışıysa kutu kapalı gelir, işaretlenince Run kaydı ve görev gelir, işaret temizlenir' {
+    Set-Autostart on
+    Set-Approved 3
+    $r = Run-Wizard $true
+    $t = Get-ScheduledTask -TaskPath '\' -TaskName PeekFPS -ErrorAction SilentlyContinue
+    $run = RunEntry
+    $mark = Approved
+    $on = $t -and @($t.Triggers).Count -eq 0 -and $t.Actions[0].Execute -eq $script:exe -and $run -eq "`"$script:dir\PeekFPSStart.exe`"" -and -not $mark
+    return ($r.Finished -and $r.Questions.Count -eq 0 -and $r.Box -eq $false -and $r.BoxAfter -eq $true -and $on),
+        ("bitti: $($r.Finished); soru: $(if ($r.Questions.Count) { $r.Questions -join ', ' } else { 'yok' }); kutu geldi: $($r.Box), işaretlendi: $($r.BoxAfter); " +
+         "görev: $(if ($t) { "$($t.Actions[0].Execute), tetikleyici $(@($t.Triggers).Count)" } else { 'yok' }); Run: $run; devre dışı işareti: $(if ($mark) { 'kaldı' } else { 'temizlendi' })")
+}
+Check 'i3) Başlatıcı: devre dışıyken uygulamayı açmaz, etkinken UAC sormadan açar' {
+    Stop-RunningApp
+    $launcher = "$script:dir\PeekFPSStart.exe"
+    $lastRun = (Get-ScheduledTaskInfo -TaskName PeekFPS).LastRunTime
+    # Through Explorer, so it runs as the signed-in user without elevation, as Windows starts it at logon.
+    Set-Approved 3
+    Start-Process explorer.exe "`"$launcher`""
+    $openedWhileOff = WaitFor { [bool](Get-Process PeekFPS -ErrorAction SilentlyContinue) } 8
+    Stop-RunningApp
+    Set-Approved 2
+    Start-Process explorer.exe "`"$launcher`""
+    $opened = WaitFor { [bool](Get-Process PeekFPS -ErrorAction SilentlyContinue) } 20
+    $uac = [bool](Get-Process consent -ErrorAction SilentlyContinue)
+    $byTask = (Get-ScheduledTaskInfo -TaskName PeekFPS).LastRunTime -gt $lastRun
+    $path = (Get-Process PeekFPS -ErrorAction SilentlyContinue | Select-Object -First 1).Path
+    Stop-RunningApp
+    Remove-ItemProperty $approvedKey -Name PeekFPS -ErrorAction SilentlyContinue
+    return (-not $openedWhileOff -and $opened -and -not $uac -and $byTask -and $path -eq $script:exe),
+        "devre dışıyken açıldı: $openedWhileOff; etkinken açıldı: $opened ($path), görev çalıştı: $byTask; UAC penceresi: $uac"
+}
+
+# Start with Windows as it was (on: the 1.8.0 Run entry and task for the installed exe); Task Manager's mark byte for byte.
+Set-Autostart $(if ($hadTask) { 'on' } else { 'off' })
+if ($approvedBefore) { Set-ItemProperty $approvedKey -Name PeekFPS -Type Binary -Value $approvedBefore }
+else { Remove-ItemProperty $approvedKey -Name PeekFPS -ErrorAction SilentlyContinue }
 
 if ($wasRunning) { Start-App '--tray' | Out-Null }
 

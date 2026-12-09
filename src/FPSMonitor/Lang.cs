@@ -236,12 +236,6 @@ public sealed class Lang : INotifyPropertyChanged
         ["Show_Game"] = ["While gaming", "Oyun açıkken", "Beim Spielen", "Al jugar", "En jeu", "Durante il gioco", "Ao jogar", "Во время игры", "游戏时", "ゲーム中"],
         ["Show_Always"] = ["Always", "Hep göster", "Immer", "Siempre", "Toujours", "Sempre", "Sempre", "Всегда", "始终", "常に"],
         ["Show_Never"] = ["Never", "Gösterme", "Nie", "Nunca", "Jamais", "Mai", "Nunca", "Никогда", "从不", "表示しない"],
-        ["Opt_Autostart"] = [
-            "Start in the background with Windows", "Windows açılınca arka planda başlat",
-            "Mit Windows im Hintergrund starten", "Iniciar en segundo plano con Windows",
-            "Démarrer en arrière-plan avec Windows", "Avvia in background con Windows",
-            "Iniciar em segundo plano com o Windows", "Запускать в фоне вместе с Windows",
-            "随 Windows 在后台启动", "Windows 起動時にバックグラウンドで開始"],
         ["Opt_Hotkey"] = [
             "Show / hide shortcut", "Göster / gizle kısayolu", "Kürzel ein-/ausblenden", "Atajo mostrar / ocultar",
             "Raccourci afficher / masquer", "Scorciatoia mostra / nascondi", "Atalho mostrar / ocultar",
@@ -313,12 +307,6 @@ public sealed class Lang : INotifyPropertyChanged
             "Details were saved to:", "Ayrıntılar kaydedildi:", "Details gespeichert in:", "Detalles guardados en:",
             "Détails enregistrés dans :", "Dettagli salvati in:", "Detalhes salvos em:", "Подробности сохранены в:",
             "详细信息已保存到：", "詳細の保存先:"],
-        ["Err_Autostart"] = [
-            "The startup task could not be created.", "Zamanlanmış görev oluşturulamadı.",
-            "Die Autostart-Aufgabe konnte nicht erstellt werden.", "No se pudo crear la tarea de inicio.",
-            "Impossible de créer la tâche de démarrage.", "Impossibile creare l'attività di avvio.",
-            "Não foi possível criar a tarefa de inicialização.", "Не удалось создать задачу автозапуска.",
-            "无法创建开机启动任务。", "スタートアップタスクを作成できませんでした。"],
         ["Sens_Panel"] = ["Sensors", "Sensörler", "Sensoren", "Sensores", "Capteurs", "Sensori", "Sensores", "Датчики", "传感器", "センサー"],
         ["Sens_Help"] = [
             "Ticked sensors appear on the overlay below the standard lines right away.",

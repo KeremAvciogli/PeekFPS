@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Start with Windows: a tiny exe in HKCU\...\Run (Task Manager > Startup apps lists it as "PeekFPS" and can disable it).
+       .NET Framework 4.8 ships with Windows, so it needs no runtime of its own and stays a few KB. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\FPSMonitor\Assets\icon.ico</ApplicationIcon>
+    <AssemblyTitle>PeekFPS</AssemblyTitle>
+    <Product>PeekFPS</Product>
+    <Description>PeekFPS</Description>
+    <Copyright>MIT License</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+</Project>

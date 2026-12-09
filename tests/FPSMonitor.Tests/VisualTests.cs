@@ -94,7 +94,7 @@ public class VisualTests
         {
             Lang.Current.Set(lang);
             var s = new Settings { Advanced = advanced };
-            var w = new MainWindow(s, (App)Application.Current, autostart: false);
+            var w = new MainWindow(s, (App)Application.Current);
             if (advanced) w.Sensors.Load(Hardware.Value.Sensors, s); // App does this when it shows the window
             w.Update(SampleLines(s), Lang.Get("Status_InGame", "cs2", 144), Lang.Current[offer == PawnIoState.Outdated ? "Warn_PawnIoOld" : "Warn_PawnIo"], offer);
             var root = (FrameworkElement)w.Content;
@@ -143,7 +143,7 @@ public class VisualTests
         var results = Ui.Run(() =>
         {
             var s = new Settings();
-            var w = new MainWindow(s, (App)Application.Current, autostart: false);
+            var w = new MainWindow(s, (App)Application.Current);
             w.Update(SampleLines(s), "", null, null);
             var root = (FrameworkElement)w.Content;
             Layout(root, w.Width - FrameSides, double.PositiveInfinity);
@@ -168,6 +168,73 @@ public class VisualTests
         }
         var d = results[^1];
         Assert.True(d.Left > 1 && d.Top > 1, $"dragged: {d.Left:0.#},{d.Top:0.#}");
+    }
+
+    /// <summary>
+    /// Flush against an edge, the overlay's background starts at the screen's first pixel: corners on a touching side are
+    /// square (alpha of the background), the others stay rounded (a corner pixel lets the screen show through).
+    /// </summary>
+    [Fact]
+    public void Overlay_corners_are_square_where_it_touches_the_edge()
+    {
+        var area = new Native.RECT { Left = 0, Top = 0, Right = 1920, Bottom = 1032 };
+        var corners = Ui.Run(() =>
+        {
+            var s = new Settings { BackgroundOpacity = 70 };
+            var w = new OverlayWindow();
+            w.Render(SampleLines(s), s);
+            var root = (FrameworkElement)w.Content;
+            var list = new Dictionary<string, byte[]>();
+            foreach (var (name, x, y) in new[] { ("TL", 0, 0), ("TC", 860, 0), ("TR", 1720, 0), ("BL", 0, 932), ("BR", 1720, 932), ("free", 500, 500) })
+            {
+                w.SetEdges(x, y, name == "TC" ? 200 : 200, 100, area);
+                var size = Layout(root, double.PositiveInfinity, double.PositiveInfinity);
+                var bmp = new RenderTargetBitmap((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height), 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(root);
+                byte Alpha(int px, int py) { var a = new byte[4]; bmp.CopyPixels(new Int32Rect(px, py, 1, 1), a, 4, 0); return a[3]; }
+                int r = bmp.PixelWidth - 1, b = bmp.PixelHeight - 1;
+                list[name] = [Alpha(0, 0), Alpha(r, 0), Alpha(r, b), Alpha(0, b), Alpha(r / 2, b / 2)]; // TL, TR, BR, BL, middle
+            }
+            w.Close();
+            return list;
+        });
+        byte full = corners["free"][4];
+        Assert.True(full > 150, $"background alpha {full}");
+        // Which corners must be square (TL, TR, BR, BL) for each placement.
+        var square = new Dictionary<string, bool[]>
+        {
+            ["TL"] = [true, true, false, true], ["TC"] = [true, true, false, false], ["TR"] = [true, true, true, false],
+            ["BL"] = [true, false, true, true], ["BR"] = [false, true, true, true], ["free"] = [false, false, false, false],
+        };
+        foreach (var (name, want) in square)
+            for (int i = 0; i < 4; i++)
+                Assert.True(want[i] ? corners[name][i] == full : corners[name][i] < full,
+                    $"{name} corner {i}: alpha {corners[name][i]}, background {full}, square expected: {want[i]}");
+    }
+
+    /// <summary>A search typed before the list is (re)loaded still filters it: Load applies the current search.</summary>
+    [Fact]
+    public void Sensor_search_survives_loading_and_reloading_the_list()
+    {
+        var (query, first, again, total) = Ui.Run(() =>
+        {
+            var s = new Settings { Advanced = true };
+            var panel = new SensorsPanel();
+            var sensors = Hardware.Value.Sensors.ToList();
+            var q = sensors.Count > 0 ? sensors[0].Name : "Core";
+            panel.Search.Text = q; // typed while the list is still empty
+            List<string> Names() => ((IEnumerable<SensorsPanel.Device>)panel.List.ItemsSource)
+                .SelectMany(d => d.Groups).SelectMany(g => g.Rows).Select(r => r.Name + "|" + r.Hardware).ToList();
+            panel.Load(sensors, s);
+            var a = Names();
+            panel.Load(sensors, s); // the window opened again: fresh values, same search
+            return (q, a, Names(), sensors.Count);
+        });
+        if (total == 0) return; // no sensors on this machine
+        Assert.NotEmpty(first);
+        Assert.All(first, n => Assert.Contains(query, n, StringComparison.OrdinalIgnoreCase));
+        Assert.True(first.Count < total || total == 1, $"{first.Count} of {total} shown for '{query}'");
+        Assert.Equal(first, again);
     }
 
     static Size Layout(FrameworkElement e, double width, double height)
