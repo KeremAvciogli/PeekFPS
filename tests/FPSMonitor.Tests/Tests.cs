@@ -545,13 +545,24 @@ public class OverlayTests
     [Fact]
     public void All_off_group_is_dropped_and_extras_appended()
     {
-        var s = new Settings { CpuLoad = false, CpuTemp = false };
+        var s = new Settings { CpuLoad = false, CpuTemp = false, Advanced = true };
         var hw = new HardwareSource.Snapshot(null, null, null, null, null, null, 14.1f, 64);
         var lines = OverlayWindow.Lines(s, hw, null, [("GPU Fan 1", "1040 RPM")]);
         Assert.DoesNotContain(lines, l => l.Label == "CPU");
         Assert.Contains(("RAM", "14.1 / 64.0 GB"), lines);
         Assert.Contains(("FPS", "—  — ms"), lines);
         Assert.Equal(("GPU Fan 1", "1040 RPM"), lines[^1]);
+    }
+
+    [Fact]
+    public void Picked_sensors_show_only_in_Advanced()
+    {
+        // Same lines for the overlay and the settings preview; readings from before a switch to Standard still carry extras.
+        var hw = new HardwareSource.Snapshot(null, null, null, null, null, null, 14.1f, 64);
+        var s = new Settings { AdvancedSensors = ["/intelcpu/0/temperature/1"] };
+        Assert.DoesNotContain(("CPU Core #1", "65°C"), OverlayWindow.Lines(s, hw, null, [("CPU Core #1", "65°C")]));
+        s.Advanced = true;
+        Assert.Contains(("CPU Core #1", "65°C"), OverlayWindow.Lines(s, hw, null, [("CPU Core #1", "65°C")]));
     }
 
     [Fact]

@@ -331,9 +331,12 @@ public sealed class Lang : INotifyPropertyChanged
             "Отмеченные датчики сразу появятся в оверлее под стандартными строками.",
             "勾选的传感器会立即显示在叠加层标准行下方。",
             "チェックしたセンサーはすぐに標準の行の下に表示されます。"],
+        ["Kind_Temp"] = ["Temperature", "Sıcaklık", "Temperatur", "Temperatura", "Température", "Temperatura", "Temperatura", "Температура", "温度", "温度"],
+        ["Kind_Power"] = ["Power", "Güç", "Leistung", "Potencia", "Puissance", "Potenza", "Potência", "Мощность", "功耗", "電力"],
+        ["Kind_Clock"] = ["Clock", "Saat", "Takt", "Frecuencia", "Fréquence", "Frequenza", "Frequência", "Частота", "频率", "クロック"],
+        ["Kind_Load"] = ["Load", "Yük", "Last", "Carga", "Charge", "Carico", "Carga", "Нагрузка", "负载", "負荷"],
+        ["Kind_Memory"] = ["Memory", "Bellek", "Speicher", "Memoria", "Mémoire", "Memoria", "Memória", "Память", "内存", "メモリ"],
+        ["Kind_Other"] = ["Other", "Diğer", "Sonstige", "Otros", "Autres", "Altro", "Outros", "Прочее", "其他", "その他"],
         ["Sens_Search"] = ["_Search:", "_Ara:", "_Suchen:", "_Buscar:", "_Rechercher :", "_Cerca:", "_Pesquisar:", "_Поиск:", "搜索(_S)：", "検索(_S):"],
-        ["Sens_Show"] = ["Show", "Göster", "Anzeigen", "Mostrar", "Afficher", "Mostra", "Mostrar", "Показ", "显示", "表示"],
-        ["Sens_Name"] = ["Sensor", "Sensör", "Sensor", "Sensor", "Capteur", "Sensore", "Sensor", "Датчик", "传感器", "センサー"],
-        ["Sens_Value"] = ["Value", "Değer", "Wert", "Valor", "Valeur", "Valore", "Valor", "Значение", "数值", "値"],
     };
 }

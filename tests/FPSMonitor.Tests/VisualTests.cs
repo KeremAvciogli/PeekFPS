@@ -99,10 +99,9 @@ public class VisualTests
             w.Update(SampleLines(s), Lang.Get("Status_InGame", "cs2", 144), Lang.Current[offer == PawnIoState.Outdated ? "Warn_PawnIoOld" : "Warn_PawnIo"], offer);
             var root = (FrameworkElement)w.Content;
             var size = Layout(root, w.Width - FrameSides, double.PositiveInfinity);
-            if (advanced) { DoEvents(); size = Layout(root, w.Width - FrameSides, double.PositiveInfinity); } // DataGrid sizes its columns later
             Save(root, size, $"main_{lang}_{(advanced ? "Advanced" : "Standard")}_{offer}.png");
             // Sensor and hardware names come from the machine.
-            return (w.Width, size, CutText(root, size, skip: e => e is DataGridCell or DataGridRow or GroupItem));
+            return (w.Width, size, CutText(root, size, skip: e => e is FrameworkElement { DataContext: SensorsPanel.Row or SensorsPanel.Device }));
         });
         double total = size.Height + FrameTop + FrameBottom;
         if (total > MaxWindowHeight) problems.Insert(0, $"too tall: {total:0} px with its frame, limit {MaxWindowHeight} px (768p screen)");
@@ -119,7 +118,7 @@ public class VisualTests
             var list = new List<(double FontSize, Size Size, List<string> Problems)>();
             foreach (var (fontSize, color) in new[] { (10.0, "white"), (15.0, "colorful"), (32.0, "red") })
             {
-                var s = new Settings { FontSize = fontSize, TextColor = color, BackgroundOpacity = 70, GpuPower = true, OnePercentLow = true };
+                var s = new Settings { FontSize = fontSize, TextColor = color, BackgroundOpacity = 70, GpuPower = true, OnePercentLow = true, Advanced = true };
                 var w = new OverlayWindow();
                 w.Render(SampleLines(s), s);
                 var root = (FrameworkElement)w.Content;
@@ -145,14 +144,6 @@ public class VisualTests
         e.Arrange(new Rect(size));
         e.UpdateLayout();
         return size;
-    }
-
-    /// <summary>Runs the work the UI thread has queued (as a shown window would between frames).</summary>
-    static void DoEvents()
-    {
-        var frame = new DispatcherFrame();
-        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () => frame.Continue = false);
-        Dispatcher.PushFrame(frame);
     }
 
     static void Save(Visual v, Size size, string name)

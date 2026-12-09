@@ -92,7 +92,8 @@ public partial class OverlayWindow : Window
         }
     }
 
-    /// <summary>Overlay text: fixed groups in Standard order, disabled metrics dropped, missing values as "—";
+    /// <summary>Overlay text: fixed groups in Standard order, disabled metrics dropped, missing values as "—",
+    /// then the picked sensors in Advanced mode only;
     /// values with an active warning carry a Hot or Low mark.</summary>
     public static List<(string Label, string Value)> Lines(Settings s, HardwareSource.Snapshot hw,
         (double Fps, double Ms)? fps, IEnumerable<(string, string)> extra, double? low = null, Alerts? alerts = null)
@@ -117,7 +118,7 @@ public partial class OverlayWindow : Window
         Add("FPS", (s.Fps, fps is { } f ? Invariant($"{f.Fps:0}") : "—"),
                    (s.FrameTime, (fps is { } g ? Invariant($"{g.Ms:0.0}") : "—") + " ms"),
                    (s.OnePercentLow, Mark(alerts?.Low == true, Low, "1% " + (low is { } l ? Invariant($"{l:0}") : "—"))));
-        lines.AddRange(extra);
+        if (s.Advanced) lines.AddRange(extra); // readings taken before a switch to Standard may still carry them
         return lines;
     }
 
