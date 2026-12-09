@@ -224,8 +224,12 @@ public partial class MainWindow : Window
         var area = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
         var fromDevice = target.TransformFromDevice;
         double left = fromDevice.Transform(new Point(area.Left, 0)).X, right = fromDevice.Transform(new Point(area.Right, 0)).X;
-        if (Left + Width > right) Left = Math.Max(left, right - Width);
+        Left = FitLeft(Left, Width, left, right);
     }
+
+    /// <summary>The window's left edge after pulling it back so its right edge stays inside [areaLeft, areaRight].</summary>
+    public static double FitLeft(double left, double width, double areaLeft, double areaRight) =>
+        left + width > areaRight ? Math.Max(areaLeft, areaRight - width) : left;
 
     void Hotkey_Focus(object sender, KeyboardFocusChangedEventArgs e) => HotkeyBox.Text = "…";
 

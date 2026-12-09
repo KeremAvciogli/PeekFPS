@@ -4,12 +4,14 @@
 #   (none)  checks dist\PeekFPS-Setup-<csproj version>.exe
 #   -Tag    downloads the setup of that tag's GitHub release (drafts too) with gh into dist\<tag>\ and checks it
 #   -Setup  checks the given setup file
+#   -AutoGame  starts CS2 with Steam (windowed) when it is not running, brings it to the front for f), closes it at the end
 # Elevates itself once (UAC may ask, depending on its setting), then writes dist\release-check-<version or tag>.txt with Geçti/Kaldı per check;
 # its first line is the SHA256 of the tested setup.
 # The real settings file is only read (a broken one is tried in a throwaway APPDATA); f) changes three boxes for its
 # measurement and restores the file afterwards. Exit code = failed checks.
 # a0) first installs 1.5.0, the last version named FPSMonitor (dist\v1.5.0\, downloaded with gh when missing).
-param([string]$Tag, [string]$Setup)
+# g) drives the settings window and saves dist\window-<version>-Standard.png and -Advanced.png.
+param([string]$Tag, [string]$Setup, [switch]$AutoGame)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 if ($Tag -and -not $Setup) {
@@ -33,11 +35,27 @@ $report = "$root\dist\release-check-$(if ($Tag) { $Tag } else { $version }).txt"
 $identity = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Remove-Item $report -ErrorAction SilentlyContinue
+    $game = $null
+    if ($AutoGame -and -not (Get-Process cs2 -ErrorAction SilentlyContinue)) {
+        # Only launch options: the game's own settings and config files are not touched.
+        Start-Process (Get-ItemProperty HKCU:\Software\Valve\Steam).SteamExe '-applaunch 730 -windowed -novid'
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while (-not ($game = Get-Process cs2 -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1)) {
+            if ($clock.Elapsed.TotalMinutes -ge 3) { throw 'CS2 3 dk içinde açılmadı' }
+            Start-Sleep 1
+        }
+        Start-Sleep 20 # to its main menu
+    }
     $arguments = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Setup', "`"$Setup`""
     if ($Tag) { $arguments += '-Tag', $Tag }
+    if ($AutoGame) { $arguments += '-AutoGame' }
     # Not -Wait: it also waits for the PeekFPS the check restarts at the end, so it would never return.
     $p = Start-Process powershell.exe -Verb RunAs -PassThru -ArgumentList $arguments
     $p.WaitForExit()
+    if ($game) {
+        $game.CloseMainWindow() | Out-Null
+        if (-not $game.WaitForExit(30000)) { Stop-Process -Id $game.Id -Force }
+    }
     if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Write-Host } else { Write-Host "Rapor yazılmadı: $report" }
     exit $p.ExitCode
 }
@@ -92,7 +110,8 @@ function WaitFor([scriptblock]$condition, [double]$seconds) {
 function Hash([string]$path) { if (Test-Path $path) { (Get-FileHash $path).Hash } }
 
 # For f): is the app's overlay window shown, wholly on one screen, and which process owns the foreground window.
-Add-Type @'
+# For g): a picture of a window and its size.
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class ReleaseCheckWin {
@@ -106,6 +125,8 @@ public static class ReleaseCheckWin {
     [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
 
     public static bool OverlayShown(int pid) {
         SetThreadDpiAwarenessContext(new IntPtr(-4)); // per-monitor v2: window and screen in the same physical pixels
@@ -122,6 +143,20 @@ public static class ReleaseCheckWin {
                 && r.Left >= m.Monitor.Left && r.Top >= m.Monitor.Top && r.Right <= m.Monitor.Right && r.Bottom <= m.Monitor.Bottom;
         }
         return false;
+    }
+
+    // Saves the window as PNG (PrintWindow, so also when covered); returns its width and height in WPF units (1/96 inch).
+    public static double[] SaveWindow(IntPtr h, string path) {
+        SetThreadDpiAwarenessContext(new IntPtr(-4));
+        RECT r;
+        GetWindowRect(h, out r);
+        int w = r.Right - r.Left, ht = r.Bottom - r.Top;
+        using (var bmp = new System.Drawing.Bitmap(w, ht)) {
+            using (var g = System.Drawing.Graphics.FromImage(bmp)) { IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc); }
+            bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+        }
+        double scale = GetDpiForWindow(h) / 96.0;
+        return new[] { w / scale, ht / scale };
     }
 
     public static int ForegroundPid() {
@@ -330,6 +365,12 @@ Check 'e) Bozuk ayar dosyası (geçici APPDATA)' {
         "6 sn sonra açık: $alive, .bak oluştu: $bak, hata kaydında çökme: $crash, kapandı: $closed, gerçek ayarlar aynı: $untouched"
 }
 
+if ($AutoGame) {
+    # Windows of this check may have come to the front since the game started.
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $cs2 = Get-Process cs2 -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cs2) { try { [Microsoft.VisualBasic.Interaction]::AppActivate($cs2.Id) } catch { } }
+}
 Write-Host 'f) Oyunu pencereli olarak öne getirin (en fazla 2 dk bekler; oyun 3 sn kesintisiz önde kalınca 60 sn ölçer).' -ForegroundColor Yellow
 # Measured while the installed app runs, so its overlay is in the screenshot; the probe uses its own ETW session.
 # For the screenshot the overlay shows GPU power, 1% low and warning colors: the settings file is copied first
@@ -390,6 +431,88 @@ Check 'f) Uygulama açıkken --fpsprobe 60: "--" oranı %0, overlay oyunun önü
     return ($p.ExitCode -eq 0 -and $kept -and $closed -and $overlay -and $gameInFront),
         ("$($lines -join '; '); overlay görünür: $(if ($overlay) { 'evet' } else { 'hayır' }) (oyun öndeyken $shown/$($inFront.Count) sn); " +
          "öndeki süreç: $frontText; uygulamanın PresentMon'u ve oturumu yerinde: $kept; ekran görüntüsü: $shotText")
+}
+
+# g) The settings window of the installed app, used through UI Automation: opens in Standard, Advanced, one sensor group
+# closed and opened, a search for "Core", back to Standard. Each mode is saved as a picture and must fit a 1280x720 screen.
+# The settings file is put back as in f).
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$Auto = [Windows.Automation.AutomationElement]
+function Where-Uia($property, $value) { New-Object Windows.Automation.PropertyCondition($property, $value) }
+function ById($element, [string]$id) { $element.FindFirst('Descendants', (Where-Uia ($Auto::AutomationIdProperty) $id)) }
+function Expanders($element) { @($element.FindAll('Descendants', (Where-Uia ($Auto::ClassNameProperty) 'Expander'))) }
+Check 'g) Ayar penceresi: Standart → Gelişmiş → Standart, grup, arama, 1280x720' {
+    $backup = "$settings.release-check"
+    $had = Test-Path $settings
+    if ($had) { Copy-Item $settings $backup -Force }
+    try {
+        $s = if ($had) { Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json } else { New-Object PSObject }
+        $s | Add-Member -NotePropertyName Advanced -NotePropertyValue $false -Force
+        New-Item -ItemType Directory $data -Force | Out-Null
+        $s | ConvertTo-Json -Depth 10 | Set-Content $settings -Encoding UTF8
+
+        $script:app = Start-App ''
+        $script:win = $null
+        $found = WaitFor {
+            $script:win = @($Auto::RootElement.FindAll('Children', (Where-Uia ($Auto::ProcessIdProperty) $script:app.Id)) |
+                Where-Object { ById $_ 'StandardRadio' }) | Select-Object -First 1
+            [bool]$script:win
+        } 20
+        if (-not $found) { return $false, 'ayar penceresi 20 sn içinde açılmadı' }
+        $win = $script:win
+        $h = [IntPtr]$win.Current.NativeWindowHandle
+        $sizes = @{}
+        $script:shots = @()
+        function Shot([string]$mode) {
+            Start-Sleep 1 # layout and render after the switch
+            $file = "$root\dist\window-$version-$mode.png"
+            $size = [ReleaseCheckWin]::SaveWindow($h, $file)
+            $sizes[$mode] = '{0:0}x{1:0}' -f $size[0], $size[1]
+            $script:shots += $file
+            $size[0] -le 1280 -and $size[1] -le 720
+        }
+        function Pick([string]$id) { (ById $win $id).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+
+        $fitStandard = Shot 'Standard'
+        Pick 'AdvancedRadio'
+        if (-not (WaitFor { (Expanders $win).Count -gt 0 } 20)) { return $false, 'Gelişmiş: sensör grupları 20 sn içinde gelmedi' }
+        $fitAdvanced = Shot 'Advanced'
+
+        $pattern = [Windows.Automation.ExpandCollapsePattern]::Pattern
+        $group = Expanders $win | Where-Object { $_.GetCurrentPattern($pattern).Current.ExpandCollapseState -eq 'Expanded' } | Select-Object -First 1
+        $toggled = $false
+        if ($group) {
+            $ec = $group.GetCurrentPattern($pattern)
+            $ec.Collapse()
+            $collapsed = WaitFor { $ec.Current.ExpandCollapseState -eq 'Collapsed' } 3
+            $ec.Expand()
+            $toggled = $collapsed -and (WaitFor { $ec.Current.ExpandCollapseState -eq 'Expanded' } 3)
+        }
+        $groupName = if ($group) { $group.Current.Name } else { 'açık grup yok' }
+
+        (ById $win 'Search').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Core')
+        $script:hits = @()
+        WaitFor {
+            $script:hits = @((ById $win 'Sensors').FindAll('Descendants', (Where-Uia ($Auto::ControlTypeProperty) ([Windows.Automation.ControlType]::CheckBox))) |
+                Where-Object { $_.Current.Name -match 'Core' })
+            $script:hits.Count -gt 0
+        } 5 | Out-Null
+
+        Pick 'StandardRadio'
+        $back = WaitFor { -not ($x = ById $win 'Search') -or $x.Current.IsOffscreen } 5
+        $fitBack = Shot 'Standard'
+
+        (Start-App '--quit').WaitForExit()
+        $closedApp = $script:app.WaitForExit(15000)
+    }
+    finally {
+        if ($script:app -and -not $script:app.HasExited) { (Start-App '--quit').WaitForExit(); $script:app.WaitForExit(15000) | Out-Null }
+        if ($had) { Move-Item $backup $settings -Force } else { Remove-Item $settings -ErrorAction SilentlyContinue }
+    }
+    $ok = $fitStandard -and $fitAdvanced -and $fitBack -and $toggled -and $script:hits.Count -gt 0 -and $back -and $closedApp
+    return $ok, ("Standart $($sizes['Standard']), Gelişmiş $($sizes['Advanced']) (en çok 1280x720); grup '$groupName' kapandı ve açıldı: $toggled; " +
+        "'Core' araması: $($script:hits.Count) sonuç; Standart'a dönünce panel gizli: $back; kapandı: $closedApp; " +
+        "ekran görüntüsü: $(($script:shots | Select-Object -Unique) -join ', ')")
 }
 
 if ($wasRunning) { Start-App '--tray' | Out-Null }

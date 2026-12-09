@@ -566,6 +566,15 @@ public class OverlayTests
     }
 
     [Fact]
+    public void Widened_window_is_pulled_back_onto_its_screen()
+    {
+        Assert.Equal(100, MainWindow.FitLeft(100, 1240, 0, 1920));      // fits: stays
+        Assert.Equal(680, MainWindow.FitLeft(1000, 1240, 0, 1920));     // right edge would leave: pulled left
+        Assert.Equal(2600, MainWindow.FitLeft(3000, 1240, 1920, 3840)); // second monitor
+        Assert.Equal(0, MainWindow.FitLeft(200, 1240, 0, 1024));        // narrower than the window: left edge wins
+    }
+
+    [Fact]
     public void Gpu_power_is_off_by_default_and_hidden_without_a_sensor()
     {
         var hw = new HardwareSource.Snapshot(34, 62, 97, 71, 18, 24, 14, 64, GpuPower: 220.4f);

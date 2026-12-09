@@ -54,16 +54,16 @@ Errors are written to `%APPDATA%\PeekFPS\error.log`; send that file.
 
 ## Sürüm notları / Changelog
 
-### 1.7.0 (geliştiriliyor)
+### 1.7.0
 TR:
-- Standart / Gelişmiş seçimi pencerenin üstünde, ortada. Gelişmiş'te sensör listesi ayrı pencere yerine ayar penceresinin sağında; işaretlediğin sensör overlay'de hemen görünür.
+- Pencerenin üstünde yeni Standart / Gelişmiş seçici. Gelişmiş'te sensörler artık ayrı pencerede değil, ayarların sağındaki panelde: donanıma ve türe göre gruplu (Sıcaklık, Güç, Saat, Yük, Bellek, Diğer), aranabilir. İşaretlediğin sensör overlay'de hemen görünür; Standart'a dönünce gizlenir.
 - "Kenarda küçük boşluk bırak" seçeneği kaldırıldı: overlay her zaman ekran kenarından biraz içeride durur.
-- Oyun öndeyken PresentMon 10 sn kare vermezse ya da ETW olaylarının kaybolduğunu bildirirse bu `error.log` dosyasına yazılır. Uygulama eskisi gibi çalışır.
+- FPS gelmediğinde sebebi bulmak daha kolay: PresentMon kare vermezse (oyun öndeyken 10 sn ya da oyun tanınmasa bile GPU 30 sn yükteyken) veya ETW olaylarının kaybolduğunu bildirirse bu `error.log` dosyasına yazılır. Uygulama eskisi gibi çalışır.
 
 EN:
-- Standard / Advanced is now at the top of the window. In Advanced, the sensor list sits to the right of the settings instead of in a separate window; a ticked sensor shows on the overlay right away.
+- New Standard / Advanced switch at the top of the window. In Advanced, sensors are no longer in a separate window but in a panel to the right of the settings, grouped by hardware and kind (Temperature, Power, Clock, Load, Memory, Other) and searchable. A ticked sensor shows on the overlay right away and hides in Standard.
 - The "Leave a small gap at the edge" option is gone: the overlay always keeps a small gap from the screen edge.
-- If PresentMon gives no frames for 10 s while a game is in front, or reports lost ETW events, this is written to `error.log`. The app works as before.
+- Easier to find out why FPS is missing: if PresentMon gives no frames (10 s while a game is in front, or 30 s while the GPU is busy even when no game is recognized) or reports lost ETW events, this is written to `error.log`. The app works as before.
 
 ### 1.6.1
 TR:
