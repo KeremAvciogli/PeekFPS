@@ -4,11 +4,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace FPSMonitor;
 
-/// <summary>Settings window: position (mini screen + presets + drag), metrics, Standard/Advanced mode.</summary>
+/// <summary>Settings window: position (mini screen + presets + drag), metrics; Advanced mode adds the sensor list.</summary>
 public partial class MainWindow : Window
 {
     readonly Settings s;
@@ -92,7 +93,6 @@ public partial class MainWindow : Window
             offer = pawnIoOffer.Value;
             BindPawnIoButton();
         }
-        SensorCount.Text = s.AdvancedSensors.Count == 0 ? Lang.Current["Sensors_None"] : Lang.Get("Sensors_Count", s.AdvancedSensors.Count);
     }
 
     void Autostart_Changed(object sender, RoutedEventArgs e)
@@ -141,7 +141,7 @@ public partial class MainWindow : Window
     // The mini screen is ~1/5 of a 1080p screen, but text that small is unreadable; 0.6 keeps size changes visible.
     const double PreviewScale = 0.6;
 
-    double PreviewGap => Settings.Gap(Screen.Height, s.EdgeGap);
+    double PreviewGap => Settings.Gap(Screen.Height);
 
     void PlacePreview()
     {
@@ -205,10 +205,26 @@ public partial class MainWindow : Window
         app.Refresh();
     }
 
+    const double StandardWidth = 800;
+
+    // SaveLater (bubbling Checked) saves the mode. Advanced widens the window to the right; the settings stay where they were.
     void Mode_Changed(object sender, RoutedEventArgs e)
     {
         s.Advanced = AdvancedRadio.IsChecked == true;
-        AdvancedPanel.Visibility = s.Advanced ? Visibility.Visible : Visibility.Collapsed;
+        Sensors.Visibility = s.Advanced ? Visibility.Visible : Visibility.Collapsed;
+        Width = StandardWidth + (s.Advanced ? Sensors.Width + Sensors.Margin.Left : 0);
+        KeepOnScreen();
+        if (loaded && s.Advanced) app.LoadSensors(); // at startup App loads them when it shows the window
+    }
+
+    /// <summary>Pulls the widened window back if its right edge would leave the screen it is on.</summary>
+    void KeepOnScreen()
+    {
+        if (PresentationSource.FromVisual(this)?.CompositionTarget is not { } target) return; // not shown yet: CenterScreen places it
+        var area = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
+        var fromDevice = target.TransformFromDevice;
+        double left = fromDevice.Transform(new Point(area.Left, 0)).X, right = fromDevice.Transform(new Point(area.Right, 0)).X;
+        if (Left + Width > right) Left = Math.Max(left, right - Width);
     }
 
     void Hotkey_Focus(object sender, KeyboardFocusChangedEventArgs e) => HotkeyBox.Text = "…";
@@ -227,7 +243,6 @@ public partial class MainWindow : Window
         Keyboard.ClearFocus(); // shows the hotkey now in use (the old one if the new one was taken)
     }
 
-    void Sensors_Click(object sender, RoutedEventArgs e) => app.OpenSensors();
     // Radio buttons in one group: only one display mode can be ticked. SaveLater (bubbling) saves and refreshes.
     void Show_Changed(object sender, RoutedEventArgs e) =>
         s.Show = ShowAlwaysRadio.IsChecked == true ? ShowMode.Always

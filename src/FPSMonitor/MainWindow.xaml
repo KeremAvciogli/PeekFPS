@@ -20,16 +20,35 @@
     </Window.Resources>
 
     <DockPanel Margin="24,12">
-        <!-- Header: what the app is doing right now, and the language picker -->
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" VerticalAlignment="Top" MinWidth="130"
+        <!-- Header: name and status on the left, Standard | Advanced in the middle, the language picker on the right -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Image Grid.RowSpan="2" Source="/Assets/logo.png" Width="48" Height="48" Margin="0,2,0,0" HorizontalAlignment="Left"
+                   VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" />
+            <TextBlock Text="PeekFPS" FontSize="24" FontWeight="SemiBold" Margin="62,0,0,0" VerticalAlignment="Center" />
+            <!-- Radio buttons drawn as toggle buttons: one segmented control, exactly one mode on -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                        AutomationProperties.Name="{Binding [Mode_Title], Source={x:Static local:Lang.Current}}">
+                <RadioButton x:Name="StandardRadio" GroupName="Mode" Checked="Mode_Changed" MinWidth="100"
+                             Style="{StaticResource {x:Type ToggleButton}}"
+                             Content="{Binding [Mode_Standard], Source={x:Static local:Lang.Current}}" />
+                <RadioButton x:Name="AdvancedRadio" GroupName="Mode" Checked="Mode_Changed" MinWidth="100" Margin="2,0,0,0"
+                             Style="{StaticResource {x:Type ToggleButton}}"
+                             Content="{Binding [Mode_Advanced], Source={x:Static local:Lang.Current}}" />
+            </StackPanel>
+            <ComboBox x:Name="LanguageBox" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" MinWidth="130"
                       SelectionChanged="Language_Changed"
                       ToolTip="{Binding [Language], Source={x:Static local:Lang.Current}}"
                       AutomationProperties.Name="{Binding [Language], Source={x:Static local:Lang.Current}}" />
-            <Image DockPanel.Dock="Left" Source="/Assets/logo.png" Width="48" Height="48" Margin="0,2,14,0"
-                   VerticalAlignment="Top" RenderOptions.BitmapScalingMode="HighQuality" />
-            <StackPanel>
-                <TextBlock Text="PeekFPS" FontSize="24" FontWeight="SemiBold" />
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="62,0,0,0">
                 <TextBlock x:Name="StatusText" FontSize="14" Opacity="0.75" Margin="0,2,0,0" TextWrapping="Wrap" />
                 <DockPanel x:Name="WarningPanel" Margin="0,6,0,0" Visibility="Collapsed">
                     <Button x:Name="PawnIoButton" DockPanel.Dock="Right" Click="PawnIo_Click"
@@ -38,7 +57,7 @@
                     <TextBlock x:Name="WarningText" FontSize="13" Foreground="#E0A000" TextWrapping="Wrap" VerticalAlignment="Center" />
                 </DockPanel>
             </StackPanel>
-        </DockPanel>
+        </Grid>
 
         <!-- Footer: overlay look (background, text colour) and the version -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -56,136 +75,129 @@
             </WrapPanel>
         </DockPanel>
 
+        <!-- Left: the Standard settings, as wide as in Standard mode. Right (Advanced only): the sensor list, as tall as the left side -->
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="3*" />
-                <ColumnDefinition Width="28" />
-                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <!-- Top: its height is its own, so the sensor list can shrink with it too -->
+            <Grid x:Name="SettingsGrid" VerticalAlignment="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="28" />
+                    <ColumnDefinition Width="2*" />
+                </Grid.ColumnDefinitions>
 
-            <!-- Position: a miniature screen with a live preview; in drag mode the preview moves the real overlay -->
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="{Binding [Pos_Title], Source={x:Static local:Lang.Current}}" FontSize="16" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding [Pos_Hint], Source={x:Static local:Lang.Current}}"
-                           Opacity="0.7" Margin="0,2,0,6" TextWrapping="Wrap" />
-                <Border CornerRadius="8" Background="#1C1F24" BorderBrush="#3A3F47" BorderThickness="2"
-                        ClipToBounds="True">
-                    <Viewbox Stretch="Uniform">
-                        <Canvas x:Name="Screen" Width="384" Height="216" Background="Transparent"
-                                MouseLeftButtonDown="Screen_Down" MouseMove="Screen_Move" MouseLeftButtonUp="Screen_Up"
-                                LostMouseCapture="Screen_LostCapture"
-                                AutomationProperties.Name="{Binding [Pos_Title], Source={x:Static local:Lang.Current}}">
-                            <Border x:Name="Preview" CornerRadius="3" Padding="5,3"
-                                    BorderThickness="1" BorderBrush="Transparent">
-                                <TextBlock x:Name="PreviewText" FontFamily="Consolas" FontSize="9" Foreground="White" />
-                            </Border>
-                        </Canvas>
-                    </Viewbox>
-                </Border>
-                <WrapPanel Margin="0,8,0,0">
-                    <Button Content="{Binding [Pos_TL], Source={x:Static local:Lang.Current}}" Tag="0,0" Click="Preset_Click" Margin="0,0,6,6" />
-                    <Button Content="{Binding [Pos_TC], Source={x:Static local:Lang.Current}}" Tag="0.5,0" Click="Preset_Click" Margin="0,0,6,6" />
-                    <Button Content="{Binding [Pos_TR], Source={x:Static local:Lang.Current}}" Tag="1,0" Click="Preset_Click" Margin="0,0,6,6" />
-                    <Button Content="{Binding [Pos_BL], Source={x:Static local:Lang.Current}}" Tag="0,1" Click="Preset_Click" Margin="0,0,6,6" />
-                    <Button Content="{Binding [Pos_BR], Source={x:Static local:Lang.Current}}" Tag="1,1" Click="Preset_Click" Margin="0,0,6,6" />
-                    <ToggleButton x:Name="DragToggle" Checked="Drag_Changed" Unchecked="Drag_Changed" Margin="0,0,6,6"
-                                  Content="{Binding [Btn_Drag], Source={x:Static local:Lang.Current}}"
-                                  ToolTip="{Binding [Tip_Drag], Source={x:Static local:Lang.Current}}" />
-                </WrapPanel>
-                <CheckBox IsChecked="{Binding EdgeGap}"
-                          Content="{Binding [Opt_EdgeGap], Source={x:Static local:Lang.Current}}" />
-                <TextBlock Text="{Binding [Show_Title], Source={x:Static local:Lang.Current}}" Margin="0,6,0,0" />
-                <WrapPanel>
-                    <RadioButton x:Name="ShowGameRadio" GroupName="Show" Checked="Show_Changed" Margin="0,0,16,0"
-                                 Content="{Binding [Show_Game], Source={x:Static local:Lang.Current}}" />
-                    <RadioButton x:Name="ShowAlwaysRadio" GroupName="Show" Checked="Show_Changed" Margin="0,0,16,0"
-                                 Content="{Binding [Show_Always], Source={x:Static local:Lang.Current}}" />
-                    <RadioButton x:Name="ShowNeverRadio" GroupName="Show" Checked="Show_Changed"
-                                 Content="{Binding [Show_Never], Source={x:Static local:Lang.Current}}" />
-                </WrapPanel>
-                <CheckBox x:Name="AutostartBox" Checked="Autostart_Changed" Unchecked="Autostart_Changed"
-                          Content="{Binding [Opt_Autostart], Source={x:Static local:Lang.Current}}" />
+                <!-- Position: a miniature screen with a live preview; in drag mode the preview moves the real overlay -->
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="{Binding [Pos_Title], Source={x:Static local:Lang.Current}}" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding [Pos_Hint], Source={x:Static local:Lang.Current}}"
+                               Opacity="0.7" Margin="0,2,0,6" TextWrapping="Wrap" />
+                    <Border CornerRadius="8" Background="#1C1F24" BorderBrush="#3A3F47" BorderThickness="2"
+                            ClipToBounds="True">
+                        <Viewbox Stretch="Uniform">
+                            <Canvas x:Name="Screen" Width="384" Height="216" Background="Transparent"
+                                    MouseLeftButtonDown="Screen_Down" MouseMove="Screen_Move" MouseLeftButtonUp="Screen_Up"
+                                    LostMouseCapture="Screen_LostCapture"
+                                    AutomationProperties.Name="{Binding [Pos_Title], Source={x:Static local:Lang.Current}}">
+                                <Border x:Name="Preview" CornerRadius="3" Padding="5,3"
+                                        BorderThickness="1" BorderBrush="Transparent">
+                                    <TextBlock x:Name="PreviewText" FontFamily="Consolas" FontSize="9" Foreground="White" />
+                                </Border>
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="{Binding [Pos_TL], Source={x:Static local:Lang.Current}}" Tag="0,0" Click="Preset_Click" Margin="0,0,6,6" />
+                        <Button Content="{Binding [Pos_TC], Source={x:Static local:Lang.Current}}" Tag="0.5,0" Click="Preset_Click" Margin="0,0,6,6" />
+                        <Button Content="{Binding [Pos_TR], Source={x:Static local:Lang.Current}}" Tag="1,0" Click="Preset_Click" Margin="0,0,6,6" />
+                        <Button Content="{Binding [Pos_BL], Source={x:Static local:Lang.Current}}" Tag="0,1" Click="Preset_Click" Margin="0,0,6,6" />
+                        <Button Content="{Binding [Pos_BR], Source={x:Static local:Lang.Current}}" Tag="1,1" Click="Preset_Click" Margin="0,0,6,6" />
+                        <ToggleButton x:Name="DragToggle" Checked="Drag_Changed" Unchecked="Drag_Changed" Margin="0,0,6,6"
+                                      Content="{Binding [Btn_Drag], Source={x:Static local:Lang.Current}}"
+                                      ToolTip="{Binding [Tip_Drag], Source={x:Static local:Lang.Current}}" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding [Show_Title], Source={x:Static local:Lang.Current}}" Margin="0,6,0,0" />
+                    <WrapPanel>
+                        <RadioButton x:Name="ShowGameRadio" GroupName="Show" Checked="Show_Changed" Margin="0,0,16,0"
+                                     Content="{Binding [Show_Game], Source={x:Static local:Lang.Current}}" />
+                        <RadioButton x:Name="ShowAlwaysRadio" GroupName="Show" Checked="Show_Changed" Margin="0,0,16,0"
+                                     Content="{Binding [Show_Always], Source={x:Static local:Lang.Current}}" />
+                        <RadioButton x:Name="ShowNeverRadio" GroupName="Show" Checked="Show_Changed"
+                                     Content="{Binding [Show_Never], Source={x:Static local:Lang.Current}}" />
+                    </WrapPanel>
+                    <CheckBox x:Name="AutostartBox" Checked="Autostart_Changed" Unchecked="Autostart_Changed"
+                              Content="{Binding [Opt_Autostart], Source={x:Static local:Lang.Current}}" />
 
-            </StackPanel>
-
-            <!-- What to show -->
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="{Binding [Metrics_Title], Source={x:Static local:Lang.Current}}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,4" />
-                <!-- 1% low beside FPS: one more row would not fit a 768p screen; MinWidth 0 drops the theme's 120 px so long labels fit -->
-                <WrapPanel>
-                    <CheckBox IsChecked="{Binding Fps}" Margin="0,0,16,0" MinWidth="0">
-                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#FFD54F" /><TextBlock Text="FPS" /></StackPanel>
-                    </CheckBox>
-                    <CheckBox IsChecked="{Binding OnePercentLow}">
-                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#FFD54F" /><TextBlock Text="{Binding [M_OnePercentLow], Source={x:Static local:Lang.Current}}" /></StackPanel>
-                    </CheckBox>
-                </WrapPanel>
-                <CheckBox IsChecked="{Binding FrameTime}">
-                    <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#FFD54F" /><TextBlock Text="{Binding [M_FrameTime], Source={x:Static local:Lang.Current}}" /></StackPanel>
-                </CheckBox>
-                <CheckBox IsChecked="{Binding CpuLoad}">
-                    <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#4FC3F7" /><TextBlock Text="{Binding [M_CpuLoad], Source={x:Static local:Lang.Current}}" /></StackPanel>
-                </CheckBox>
-                <CheckBox IsChecked="{Binding CpuTemp}">
-                    <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#4FC3F7" /><TextBlock Text="{Binding [M_CpuTemp], Source={x:Static local:Lang.Current}}" /></StackPanel>
-                </CheckBox>
-                <CheckBox IsChecked="{Binding GpuLoad}">
-                    <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#8BD448" /><TextBlock Text="{Binding [M_GpuLoad], Source={x:Static local:Lang.Current}}" /></StackPanel>
-                </CheckBox>
-                <CheckBox IsChecked="{Binding GpuTemp}">
-                    <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#8BD448" /><TextBlock Text="{Binding [M_GpuTemp], Source={x:Static local:Lang.Current}}" /></StackPanel>
-                </CheckBox>
-                <CheckBox IsChecked="{Binding GpuPower}">
-                    <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#8BD448" /><TextBlock Text="{Binding [M_GpuPower], Source={x:Static local:Lang.Current}}" /></StackPanel>
-                </CheckBox>
-                <CheckBox IsChecked="{Binding Vram}">
-                    <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#8BD448" /><TextBlock Text="{Binding [M_Vram], Source={x:Static local:Lang.Current}}" /></StackPanel>
-                </CheckBox>
-                <!-- Warning colours beside RAM: a row of its own would not fit a 768p screen -->
-                <WrapPanel>
-                    <CheckBox IsChecked="{Binding Ram}" Margin="0,0,16,0" MinWidth="0">
-                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#CE93D8" /><TextBlock Text="RAM" /></StackPanel>
-                    </CheckBox>
-                    <CheckBox IsChecked="{Binding WarningColors}" MinWidth="0"
-                              Content="{Binding [Opt_WarningColors], Source={x:Static local:Lang.Current}}"
-                              ToolTip="{Binding [Tip_WarningColors], Source={x:Static local:Lang.Current}}" />
-                </WrapPanel>
-
-                <TextBlock Text="{Binding [Mode_Title], Source={x:Static local:Lang.Current}}" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <WrapPanel>
-                    <RadioButton x:Name="StandardRadio" GroupName="Mode" Checked="Mode_Changed" Margin="0,0,16,0"
-                                 Content="{Binding [Mode_Standard], Source={x:Static local:Lang.Current}}" />
-                    <RadioButton x:Name="AdvancedRadio" GroupName="Mode" Checked="Mode_Changed"
-                                 Content="{Binding [Mode_Advanced], Source={x:Static local:Lang.Current}}" />
-                </WrapPanel>
-                <StackPanel x:Name="AdvancedPanel" Margin="0,4,0,0">
-                    <TextBlock Text="{Binding [Mode_AdvHint], Source={x:Static local:Lang.Current}}" TextWrapping="Wrap" Opacity="0.7" />
-                    <!-- Count under the button: long translations (de) do not fit beside it -->
-                    <Button Content="{Binding [Btn_Sensors], Source={x:Static local:Lang.Current}}" Click="Sensors_Click"
-                            HorizontalAlignment="Left" Margin="0,6,0,0" />
-                    <TextBlock x:Name="SensorCount" Margin="0,4,0,0" Opacity="0.7" TextWrapping="Wrap" />
                 </StackPanel>
 
-                <!-- Label beside the slider, not above it: keeps the window under 720 px with the hotkey row -->
-                <DockPanel Margin="0,10,0,0">
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding [FontSize], Source={x:Static local:Lang.Current}}"
-                               VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <TextBlock DockPanel.Dock="Right" Width="30" TextAlignment="Right" VerticalAlignment="Center"
-                               Text="{Binding Value, ElementName=SizeSlider, StringFormat={}{0:0}}" />
-                    <Slider x:Name="SizeSlider" Minimum="10" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True"
-                            Value="{Binding FontSize}" ValueChanged="Size_Changed"
-                            AutomationProperties.Name="{Binding [FontSize], Source={x:Static local:Lang.Current}}" />
-                </DockPanel>
-                <!-- Click, then press the new combination; it is caught here instead of typed -->
-                <DockPanel Margin="0,8,0,0">
-                    <TextBox x:Name="HotkeyBox" DockPanel.Dock="Right" MinWidth="150" IsReadOnly="True" IsReadOnlyCaretVisible="False"
-                             Cursor="Hand" TextAlignment="Center" VerticalAlignment="Center" Margin="8,0,0,0" IsUndoEnabled="False"
-                             PreviewKeyDown="Hotkey_KeyDown" GotKeyboardFocus="Hotkey_Focus" LostKeyboardFocus="Hotkey_Blur"
-                             ToolTip="{Binding [Tip_Hotkey], Source={x:Static local:Lang.Current}}"
-                             AutomationProperties.Name="{Binding [Opt_Hotkey], Source={x:Static local:Lang.Current}}" />
-                    <TextBlock Text="{Binding [Opt_Hotkey], Source={x:Static local:Lang.Current}}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                </DockPanel>
-            </StackPanel>
+                <!-- What to show -->
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="{Binding [Metrics_Title], Source={x:Static local:Lang.Current}}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <!-- 1% low beside FPS: one more row would not fit a 768p screen; MinWidth 0 drops the theme's 120 px so long labels fit -->
+                    <WrapPanel>
+                        <CheckBox IsChecked="{Binding Fps}" Margin="0,0,16,0" MinWidth="0">
+                            <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#FFD54F" /><TextBlock Text="FPS" /></StackPanel>
+                        </CheckBox>
+                        <CheckBox IsChecked="{Binding OnePercentLow}">
+                            <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#FFD54F" /><TextBlock Text="{Binding [M_OnePercentLow], Source={x:Static local:Lang.Current}}" /></StackPanel>
+                        </CheckBox>
+                    </WrapPanel>
+                    <CheckBox IsChecked="{Binding FrameTime}">
+                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#FFD54F" /><TextBlock Text="{Binding [M_FrameTime], Source={x:Static local:Lang.Current}}" /></StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding CpuLoad}">
+                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#4FC3F7" /><TextBlock Text="{Binding [M_CpuLoad], Source={x:Static local:Lang.Current}}" /></StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding CpuTemp}">
+                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#4FC3F7" /><TextBlock Text="{Binding [M_CpuTemp], Source={x:Static local:Lang.Current}}" /></StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding GpuLoad}">
+                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#8BD448" /><TextBlock Text="{Binding [M_GpuLoad], Source={x:Static local:Lang.Current}}" /></StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding GpuTemp}">
+                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#8BD448" /><TextBlock Text="{Binding [M_GpuTemp], Source={x:Static local:Lang.Current}}" /></StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding GpuPower}">
+                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#8BD448" /><TextBlock Text="{Binding [M_GpuPower], Source={x:Static local:Lang.Current}}" /></StackPanel>
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding Vram}">
+                        <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#8BD448" /><TextBlock Text="{Binding [M_Vram], Source={x:Static local:Lang.Current}}" /></StackPanel>
+                    </CheckBox>
+                    <!-- Warning colours beside RAM: a row of its own would not fit a 768p screen -->
+                    <WrapPanel>
+                        <CheckBox IsChecked="{Binding Ram}" Margin="0,0,16,0" MinWidth="0">
+                            <StackPanel Orientation="Horizontal"><Rectangle Style="{StaticResource Swatch}" Fill="#CE93D8" /><TextBlock Text="RAM" /></StackPanel>
+                        </CheckBox>
+                        <CheckBox IsChecked="{Binding WarningColors}" MinWidth="0"
+                                  Content="{Binding [Opt_WarningColors], Source={x:Static local:Lang.Current}}"
+                                  ToolTip="{Binding [Tip_WarningColors], Source={x:Static local:Lang.Current}}" />
+                    </WrapPanel>
+
+                    <!-- Label beside the slider, not above it: keeps the window under 720 px with the hotkey row -->
+                    <DockPanel Margin="0,10,0,0">
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding [FontSize], Source={x:Static local:Lang.Current}}"
+                                   VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock DockPanel.Dock="Right" Width="30" TextAlignment="Right" VerticalAlignment="Center"
+                                   Text="{Binding Value, ElementName=SizeSlider, StringFormat={}{0:0}}" />
+                        <Slider x:Name="SizeSlider" Minimum="10" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Value="{Binding FontSize}" ValueChanged="Size_Changed"
+                                AutomationProperties.Name="{Binding [FontSize], Source={x:Static local:Lang.Current}}" />
+                    </DockPanel>
+                    <!-- Click, then press the new combination; it is caught here instead of typed -->
+                    <DockPanel Margin="0,8,0,0">
+                        <TextBox x:Name="HotkeyBox" DockPanel.Dock="Right" MinWidth="150" IsReadOnly="True" IsReadOnlyCaretVisible="False"
+                                 Cursor="Hand" TextAlignment="Center" VerticalAlignment="Center" Margin="8,0,0,0" IsUndoEnabled="False"
+                                 PreviewKeyDown="Hotkey_KeyDown" GotKeyboardFocus="Hotkey_Focus" LostKeyboardFocus="Hotkey_Blur"
+                                 ToolTip="{Binding [Tip_Hotkey], Source={x:Static local:Lang.Current}}"
+                                 AutomationProperties.Name="{Binding [Opt_Hotkey], Source={x:Static local:Lang.Current}}" />
+                        <TextBlock Text="{Binding [Opt_Hotkey], Source={x:Static local:Lang.Current}}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </DockPanel>
+                </StackPanel>
+            </Grid>
+            <local:SensorsPanel x:Name="Sensors" x:FieldModifier="public" Grid.Column="1" Width="412" Margin="28,0,0,0" Visibility="Collapsed"
+                                Height="{Binding ActualHeight, ElementName=SettingsGrid}" />
         </Grid>
     </DockPanel>
 </Window>

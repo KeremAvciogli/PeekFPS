@@ -1,0 +1,44 @@
+<UserControl x:Class="FPSMonitor.SensorsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:FPSMonitor">
+    <!-- Advanced mode, right of the settings: any LibreHardwareMonitor sensor, grouped by hardware -->
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding [Sens_Panel], Source={x:Static local:Lang.Current}}" FontSize="16" FontWeight="SemiBold" />
+        <TextBlock DockPanel.Dock="Top" Text="{Binding [Mode_AdvHint], Source={x:Static local:Lang.Current}}"
+                   TextWrapping="Wrap" Opacity="0.7" Margin="0,2,0,6" />
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Label Content="{Binding [Sens_Search], Source={x:Static local:Lang.Current}}" Target="{Binding ElementName=Search}" Padding="0,0,8,0"
+                   VerticalAlignment="Center" />
+            <TextBox x:Name="Search" VerticalContentAlignment="Center" TextChanged="Search_TextChanged" />
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" Opacity="0.7" TextWrapping="Wrap"
+                   Text="{Binding [Sens_Help], Source={x:Static local:Lang.Current}}" />
+        <DataGrid x:Name="Grid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                  HeadersVisibility="Column" SelectionMode="Single" GridLinesVisibility="Horizontal"
+                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" HorizontalScrollBarVisibility="Disabled">
+            <DataGrid.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="4,8,0,4" />
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </DataGrid.GroupStyle>
+            <!-- Columns are not in the visual tree, so their headers bind with an explicit Source. -->
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="{Binding [Sens_Show], Source={x:Static local:Lang.Current}}">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"
+                                      Click="Check_Click" AutomationProperties.Name="{Binding Name}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="{Binding [Sens_Name], Source={x:Static local:Lang.Current}}" Binding="{Binding Name}" IsReadOnly="True" Width="*" />
+                <DataGridTextColumn Header="{Binding [Sens_Value], Source={x:Static local:Lang.Current}}" Binding="{Binding Value}" IsReadOnly="True" Width="Auto" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

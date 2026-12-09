@@ -73,7 +73,7 @@ public class VisualTests
     // 768p screen at 100 % minus the taskbar (48 px) leaves ~720 px. An unshown Window does not measure itself,
     // so its content is measured and the Windows 11 frame is added: 31 px title bar + 8 px bottom border,
     // and 8 px resize border on each side.
-    const double MaxWindowHeight = 720, FrameTop = 31, FrameBottom = 8, FrameSides = 16;
+    const double MaxWindowHeight = 720, FrameTop = 31, FrameBottom = 8, FrameSides = 16, MaxAdvancedWidth = 1280;
     static readonly string Dir = Path.Combine(AppContext.BaseDirectory, "screenshots");
     static readonly Lazy<HardwareSource> Hardware = new(() => { var h = new HardwareSource(); h.Update(null, []); return h; });
 
@@ -82,41 +82,31 @@ public class VisualTests
     static List<(string, string)> SampleLines(Settings s) => OverlayWindow.Lines(s,
         new HardwareSource.Snapshot(34, 62, 97, 71, 18.2f, 24, 14.1f, 63.7f, GpuPower: 220), (144.4, 6.9), [("CPU Core #1", "65°C")], 97.3);
 
-    public static IEnumerable<object[]> PawnIoOffers => Lang.Languages.SelectMany(l =>
-        new[] { new object[] { l.Code, PawnIoState.NotInstalled }, [l.Code, PawnIoState.Outdated] });
+    // Worst case for height: a PawnIO warning (install or update) with its button is visible.
+    public static IEnumerable<object[]> PawnIoOffers => Lang.Languages.SelectMany(l => new[] { false, true }.SelectMany(advanced =>
+        new[] { new object[] { l.Code, advanced, PawnIoState.NotInstalled }, [l.Code, advanced, PawnIoState.Outdated] }));
 
+    /// <summary>Standard fits a 768p screen (720 px); Advanced, with the sensor list beside it, fits 1280x720.</summary>
     [Theory, MemberData(nameof(PawnIoOffers))]
-    public void MainWindow_fits_768p_and_no_text_is_cut(string lang, PawnIoState offer)
+    public void MainWindow_fits_the_screen_and_no_text_is_cut(string lang, bool advanced, PawnIoState offer)
     {
-        var (size, problems) = Ui.Run(() =>
+        var (width, size, problems) = Ui.Run(() =>
         {
             Lang.Current.Set(lang);
-            // Worst case for height: Advanced mode panel and a PawnIO warning (install or update) with its button are both visible.
-            var s = new Settings { Advanced = true };
+            var s = new Settings { Advanced = advanced };
             var w = new MainWindow(s, (App)Application.Current, autostart: false);
+            if (advanced) w.Sensors.Load(Hardware.Value.Sensors, s); // App does this when it shows the window
             w.Update(SampleLines(s), Lang.Get("Status_InGame", "cs2", 144), Lang.Current[offer == PawnIoState.Outdated ? "Warn_PawnIoOld" : "Warn_PawnIo"], offer);
             var root = (FrameworkElement)w.Content;
             var size = Layout(root, w.Width - FrameSides, double.PositiveInfinity);
-            Save(root, size, $"main_{lang}_{offer}.png");
-            return (size, CutText(root, size));
+            if (advanced) { DoEvents(); size = Layout(root, w.Width - FrameSides, double.PositiveInfinity); } // DataGrid sizes its columns later
+            Save(root, size, $"main_{lang}_{(advanced ? "Advanced" : "Standard")}_{offer}.png");
+            // Sensor and hardware names come from the machine.
+            return (w.Width, size, CutText(root, size, skip: e => e is DataGridCell or DataGridRow or GroupItem));
         });
         double total = size.Height + FrameTop + FrameBottom;
         if (total > MaxWindowHeight) problems.Insert(0, $"too tall: {total:0} px with its frame, limit {MaxWindowHeight} px (768p screen)");
-        Assert.True(problems.Count == 0, Report(lang, problems));
-    }
-
-    [Theory, MemberData(nameof(Languages))]
-    public void SensorsWindow_renders_and_no_text_is_cut(string lang)
-    {
-        var problems = Ui.Run(() =>
-        {
-            Lang.Current.Set(lang);
-            var w = new SensorsWindow(Hardware.Value, new Settings());
-            var root = (FrameworkElement)w.Content;
-            var size = Layout(root, w.Width - FrameSides, w.Height - FrameTop - FrameBottom);
-            Save(root, size, $"sensors_{lang}.png");
-            return CutText(root, size, skip: e => e is DataGridCell or DataGridRow); // sensor names come from the hardware
-        });
+        if (width > (advanced ? MaxAdvancedWidth : 800)) problems.Insert(0, $"too wide: {width:0} px");
         Assert.True(problems.Count == 0, Report(lang, problems));
     }
 
@@ -155,6 +145,14 @@ public class VisualTests
         e.Arrange(new Rect(size));
         e.UpdateLayout();
         return size;
+    }
+
+    /// <summary>Runs the work the UI thread has queued (as a shown window would between frames).</summary>
+    static void DoEvents()
+    {
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () => frame.Continue = false);
+        Dispatcher.PushFrame(frame);
     }
 
     static void Save(Visual v, Size size, string name)

@@ -8,12 +8,13 @@ namespace FPSMonitor.Tests;
 public class SettingsTests
 {
     [Fact]
-    public void Place_corners_keep_overlay_inside_monitor()
+    public void Place_corners_keep_overlay_inside_monitor_with_a_gap()
     {
         var area = new Native.RECT { Left = 1920, Top = 0, Right = 3840, Bottom = 1080 };
-        Assert.Equal((1920, 0), Settings.Place(0, 0, area, 200, 100));
-        Assert.Equal((3640, 980), Settings.Place(1, 1, area, 200, 100));
-        Assert.Equal((2780, 0), Settings.Place(0.5, 0, area, 200, 100));
+        Assert.Equal((1920 + 11, 11), Settings.Place(0, 0, area, 200, 100)); // 1% of the height off the edge
+        Assert.Equal((3840 - 200 - 11, 1080 - 100 - 11), Settings.Place(1, 1, area, 200, 100));
+        Assert.Equal((2780, 11), Settings.Place(0.5, 0, area, 200, 100));
+        Assert.Equal(22, Settings.Gap(2160));
     }
 
     [Fact]
@@ -27,17 +28,6 @@ public class SettingsTests
         Assert.Equal(1.0, Settings.Frac(5000, 1720));
         Assert.Equal(0.0, Settings.Frac(-50, 980));
         Assert.Equal(0.0, Settings.Frac(10, 0)); // overlay as big as the screen
-    }
-
-    [Fact]
-    public void Edge_gap_keeps_overlay_off_the_border_and_can_be_zero()
-    {
-        var area = new Native.RECT { Left = 0, Top = 0, Right = 1920, Bottom = 1080 };
-        Assert.Equal((11, 11), Settings.Place(0, 0, area, 200, 100, gap: true));
-        Assert.Equal((1920 - 200 - 11, 1080 - 100 - 11), Settings.Place(1, 1, area, 200, 100, gap: true));
-        Assert.Equal((0, 0), Settings.Place(0, 0, area, 200, 100, gap: false));
-        Assert.Equal(22, Settings.Gap(2160, true));
-        Assert.Equal(0, Settings.Gap(2160, false));
     }
 
     [Fact]
@@ -68,7 +58,8 @@ public class SettingsTests
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
         File.WriteAllText(path, """
             { "FontSize": 99, "BackgroundOpacity": -5, "X": 3.5, "Y": -1, "TextColor": "pink",
-              "Language": "xx", "Show": 7, "AdvancedSensors": null, "Hotkey": "garbage", "Ram": false }
+              "Language": "xx", "Show": 7, "AdvancedSensors": null, "Hotkey": "garbage", "Ram": false,
+              "EdgeGap": false }
             """);
         var s = Settings.Load(path);
         Assert.Equal(32, s.FontSize);
@@ -79,13 +70,14 @@ public class SettingsTests
         Assert.Equal(ShowMode.Game, s.Show);
         Assert.Empty(s.AdvancedSensors);
         Assert.Equal(Shortcut.Default.ToString(), s.Hotkey);
-        Assert.False(s.Ram); // valid values are kept
+        Assert.False(s.Ram); // valid values are kept; EdgeGap from 1.6 and older is ignored (the gap is always on)
         Assert.False(File.Exists(path + ".bak")); // readable file: nothing to back up
 
-        File.WriteAllText(path, """{ "FontSize": 2, "BackgroundOpacity": 250, "TextColor": "cyan", "Language": "tr", "Show": 1 }""");
+        File.WriteAllText(path, """{ "FontSize": 2, "BackgroundOpacity": 250, "TextColor": "cyan", "Language": "tr", "Show": 1, "Advanced": true }""");
         s = Settings.Load(path);
         Assert.Equal((10.0, 100), (s.FontSize, s.BackgroundOpacity));
         Assert.Equal(("cyan", "tr", ShowMode.Always), (s.TextColor, s.Language, s.Show));
+        Assert.True(s.Advanced); // an Advanced user of an older version opens in Advanced
         File.Delete(path);
     }
 

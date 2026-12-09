@@ -20,7 +20,6 @@ public partial class App : Application
     OverlayWindow? overlay;
     MainWindow? main;
     WinForms.NotifyIcon? tray;
-    SensorsWindow? sensorsWindow;
     string? fpsError;   // exception text; shown translated through Warn_FpsFailed
     string? busyHotkey; // a hotkey that could not be registered, shown in the warning
     PawnIoState pawnIo; // read at startup and after an install or update, not every tick
@@ -168,7 +167,7 @@ public partial class App : Application
         overlay.Show();
         var area = game ? Native.ClientRect(fg.Hwnd) : Native.MonitorOf(overlay.Hwnd, workArea: true);
         var r = Native.WindowRect(overlay.Hwnd);
-        var (x, y) = Settings.Place(s.X, s.Y, area, r.Right - r.Left, r.Bottom - r.Top, s.EdgeGap);
+        var (x, y) = Settings.Place(s.X, s.Y, area, r.Right - r.Left, r.Bottom - r.Top);
         Native.PlaceTopmost(overlay.Hwnd, x, y);
     }
 
@@ -284,7 +283,7 @@ public partial class App : Application
     // Runs on the sensor thread inside hwLock.
     List<(string, string)> Extras() => !s.Advanced ? [] :
         hw!.Sensors.Where(x => s.AdvancedSensors.Contains(x.Identifier.ToString()))
-                   .Select(x => (x.Name, SensorsWindow.Format(x))).ToList();
+                   .Select(x => (x.Name, SensorsPanel.Format(x))).ToList();
 
     IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -319,23 +318,22 @@ public partial class App : Application
 
     public void ShowMain()
     {
+        if (s.Advanced) LoadSensors(); // fresh values each time the window opens
         main!.Show();
         if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
         main.Activate();
         Tick();
     }
 
-    public void OpenSensors()
+    /// <summary>Fills the Advanced mode sensor list; its values are a snapshot of this moment.</summary>
+    public void LoadSensors()
     {
-        if (sensorsWindow != null) { sensorsWindow.Activate(); return; }
         lock (hwLock)
         {
             if (hw == null) return; // closed while PawnIO is being updated
             hw.Update(null, []); // full update: normal polls skip GPUs that are not shown
-            sensorsWindow = new SensorsWindow(hw, s) { Owner = main };
+            main!.Sensors.Load(hw.Sensors, s);
         }
-        sensorsWindow.Closed += (_, _) => sensorsWindow = null;
-        sensorsWindow.Show();
     }
 
     public void Quit()

@@ -7,7 +7,7 @@ using static System.FormattableString;
 namespace FPSMonitor;
 
 /// <summary>Advanced mode: pick any LibreHardwareMonitor sensor (per-core, clocks, power, fans, voltages...).</summary>
-public partial class SensorsWindow : Window
+public partial class SensorsPanel : UserControl
 {
     public class Row
     {
@@ -18,29 +18,35 @@ public partial class SensorsWindow : Window
         public bool Selected { get; set; }
     }
 
-    readonly List<Row> rows;
+    List<Row> rows = [];
+    Settings? s;
 
-    // shortcut: values are a snapshot taken when the window opens; reopen to refresh.
-    public SensorsWindow(HardwareSource hw, Settings s)
+    public SensorsPanel() => InitializeComponent();
+
+    /// <summary>Shows the sensors with their current values (a snapshot; App reloads it when the window opens).</summary>
+    public void Load(IEnumerable<ISensor> sensors, Settings settings)
     {
-        InitializeComponent();
-        rows = hw.Sensors.Select(x => new Row
+        s = settings;
+        rows = sensors.Select(x => new Row
         {
             Id = x.Identifier.ToString(),
             Hardware = x.Hardware.Name,
             Name = x.Name,
             Value = Format(x),
-            Selected = s.AdvancedSensors.Contains(x.Identifier.ToString()),
+            Selected = settings.AdvancedSensors.Contains(x.Identifier.ToString()),
         }).ToList();
         Grid.ItemsSource = rows;
-        Closed += (_, _) =>
-        {
-            s.AdvancedSensors = rows.Where(r => r.Selected).Select(r => r.Id).ToList();
-            s.Save();
-        };
+        CollectionViewSource.GetDefaultView(rows).GroupDescriptions.Add(new PropertyGroupDescription(nameof(Row.Hardware)));
+        Filter();
     }
 
-    void Search_TextChanged(object sender, TextChangedEventArgs e)
+    // The ticked list takes effect at once; MainWindow saves and refreshes the overlay on the bubbling Checked/Unchecked.
+    void Check_Click(object sender, RoutedEventArgs e) =>
+        s!.AdvancedSensors = rows.Where(r => r.Selected).Select(r => r.Id).ToList();
+
+    void Search_TextChanged(object sender, TextChangedEventArgs e) => Filter();
+
+    void Filter()
     {
         var q = Search.Text.Trim();
         CollectionViewSource.GetDefaultView(rows).Filter = o => q.Length == 0

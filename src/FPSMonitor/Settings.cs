@@ -86,17 +86,15 @@ public class Settings
         File.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    /// <summary>Leave a small gap between the overlay and the screen edge.</summary>
-    public bool EdgeGap { get; set; } = true;
-
-    /// <summary>Gap size as a share of the screen height (11 px on 1080p, 22 px on 4K).</summary>
+    /// <summary>Gap between the overlay and the screen edge, as a share of the screen height (11 px on 1080p, 22 px on 4K).
+    /// Always on since 1.7.0; an EdgeGap value in older settings files is ignored.</summary>
     public const double GapRatio = 0.01;
 
-    public static double Gap(double screenHeight, bool on) => on ? Math.Round(screenHeight * GapRatio) : 0;
+    public static double Gap(double screenHeight) => Math.Round(screenHeight * GapRatio);
 
-    public static (int X, int Y) Place(double fx, double fy, Native.RECT area, int w, int h, bool gap = false)
+    public static (int X, int Y) Place(double fx, double fy, Native.RECT area, int w, int h)
     {
-        int m = (int)Gap(area.Bottom - area.Top, gap);
+        int m = (int)Gap(area.Bottom - area.Top);
         return (area.Left + m + (int)Math.Round(fx * (area.Right - area.Left - w - 2 * m)),
                 area.Top + m + (int)Math.Round(fy * (area.Bottom - area.Top - h - 2 * m)));
     }

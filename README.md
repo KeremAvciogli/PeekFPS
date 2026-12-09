@@ -22,9 +22,9 @@ FPS   144  6.9 ms
 1. [Releases](../../releases/latest) sayfasından `PeekFPS-Setup-x.y.z.exe`'yi indir, çalıştır ve kur. Masaüstüne ve Başlat menüsüne kısayol eklenir. Başka bir şey (.NET vb.) kurman gerekmez; CPU sıcaklığı için gereken PawnIO sürücüsü de kurulur (kurulumda ayrı seçenek, varsayılan işaretli; internet gerekir). Uygulama yönetici izni ister (FPS ölçümü için gerekli).
 2. Oyunu aç (tam ekran ya da pencereli): overlay kendiliğinden görünür. Varsayılan kısayol **Ctrl+Shift+O** ile istediğin an aç/kapa; kısayol ayarlardan değiştirilebilir (**Göster / gizle kısayolu** kutusuna tıklayıp yeni kombinasyona bas).
 3. Açılan pencereden ayarla (kapatınca tepside çalışmaya devam eder; geri açmak için tepsi simgesine çift tıkla):
-   - **Ekranda nerede dursun?** Hazır köşelerden birini seç ya da **Sürükleyerek taşı**'ya basıp penceredeki küçük ekranda göstergeyi sürükle (overlay ekrandaysa o da anında birlikte kayar). **Kenarda küçük boşluk bırak** seçeneğiyle ekran kenarına yapışık ya da biraz içeride durabilir.
+   - **Ekranda nerede dursun?** Hazır köşelerden birini seç ya da **Sürükleyerek taşı**'ya basıp penceredeki küçük ekranda göstergeyi sürükle (overlay ekrandaysa o da anında birlikte kayar). Overlay ekran kenarına yapışmaz, biraz içeride durur.
    - **Neler görünsün?** Hangi değerlerin görüneceği. 1% low: son 30 saniyedeki en yavaş %1 karenin ortalaması (kare tabanlı, CapFrameX/FrameView yöntemi). **Uyarı renkleri** (varsayılan kapalı): GPU 85 °C ve üstü, CPU 90 °C ve üstü kırmızı; 1% low, son 30 saniyenin ortalama FPS'inin yarısının altındaysa sarı. Renk, değer 2 °C (1% low için ortalama FPS'in %5'i) geri inene kadar sürer.
-   - **Mod**: *Standart* (sade) veya *Gelişmiş* → "Sensörleri seç…" ile CPU, GPU ve RAM sensörlerinden (çekirdek başına sıcaklık, MHz, Watt, yük vb.) istediğini ekleyebilirsin.
+   - **Standart / Gelişmiş** (pencerenin üstünde, ortada): *Standart* sade. *Gelişmiş* pencereyi sağa genişletip **Sensörler** listesini açar: CPU, GPU ve RAM sensörlerinden (çekirdek başına sıcaklık, MHz, Watt, yük vb.) işaretlediğin overlay'de hemen görünür; **Ara** kutusuyla listeyi süzebilirsin.
    - **Dil**: sağ üstteki listeden seç (10 dil). İlk açılışta Windows'un dili kullanılır.
    - **Ne zaman görünsün?** *Oyun açıkken* (varsayılan), *Hep göster* ya da *Gösterme*; aynı anda yalnızca biri seçili olabilir.
    - **Windows açılınca arka planda başlat**: bilgisayar açılınca tepside sessizce başlar (UAC sormaz).
@@ -36,7 +36,7 @@ FPS   144  6.9 ms
 **Kaldırma:** Windows Ayarları → Uygulamalar → PeekFPS. PawnIO sürücüsü kalır (başka uygulamalar da kullanabilir); onu da kaldırmak için: `winget uninstall namazso.PawnIO -e`
 
 ## Usage (EN)
-Download `PeekFPS-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it (adds desktop and Start menu shortcuts, also installs the PawnIO driver needed for CPU temperature, a setup option checked by default; nothing else such as .NET is needed; uninstall from Windows Settings). The app needs admin for FPS capture. Start a game and the overlay appears; the default hotkey **Ctrl+Shift+O** toggles it any time and can be changed in the settings (click the shortcut box and press a new combination). Settings live in the app window (closing it keeps PeekFPS in the tray; double-click the tray icon to reopen): position (pick a preset, or press "Drag to move" and drag the preview on the mini screen; the real overlay follows live if it is showing; optional gap from the screen edge), language (10 languages, picked from Windows on first run), when to show it (while a game runs, always, or never), metrics, overlay background opacity and text color, Standard/Advanced mode (Advanced lets you add any CPU, GPU or RAM sensor: per-core temps, clocks, power, load). 1% low: the average of the slowest 1% of frames over the last 30 seconds (frame-based, the CapFrameX/FrameView method). Warning colors (off by default): GPU at 85 °C or more and CPU at 90 °C or more turn red, a 1% low under half the average FPS of the last 30 seconds turns yellow; the color holds until the value is 2 °C (5% of the average FPS for the 1% low) back. Tick "Start in the background with Windows" to launch it silently at logon (a scheduled task, no UAC prompt). Start with `--tray` to skip the window.
+Download `PeekFPS-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it (adds desktop and Start menu shortcuts, also installs the PawnIO driver needed for CPU temperature, a setup option checked by default; nothing else such as .NET is needed; uninstall from Windows Settings). The app needs admin for FPS capture. Start a game and the overlay appears; the default hotkey **Ctrl+Shift+O** toggles it any time and can be changed in the settings (click the shortcut box and press a new combination). Settings live in the app window (closing it keeps PeekFPS in the tray; double-click the tray icon to reopen): position (pick a preset, or press "Drag to move" and drag the preview on the mini screen; the real overlay follows live if it is showing; it always keeps a small gap from the screen edge), language (10 languages, picked from Windows on first run), when to show it (while a game runs, always, or never), metrics, overlay background opacity and text color, Standard/Advanced at the top of the window (Advanced widens the window with a Sensors list: tick any CPU, GPU or RAM sensor, such as per-core temps, clocks, power or load, and it shows on the overlay right away; Search filters the list). 1% low: the average of the slowest 1% of frames over the last 30 seconds (frame-based, the CapFrameX/FrameView method). Warning colors (off by default): GPU at 85 °C or more and CPU at 90 °C or more turn red, a 1% low under half the average FPS of the last 30 seconds turns yellow; the color holds until the value is 2 °C (5% of the average FPS for the 1% low) back. Tick "Start in the background with Windows" to launch it silently at logon (a scheduled task, no UAC prompt). Start with `--tray` to skip the window.
 CPU temperature (Intel and AMD) needs the PawnIO driver: the installer installs it unless its option is unticked (needs internet), or press "Install PawnIO" in the window, or run `winget install namazso.PawnIO -e`. CPU usage and RAM are read directly from Windows and work on any CPU. Uninstalling PeekFPS keeps the PawnIO driver (other apps may use it); remove it with `winget uninstall namazso.PawnIO -e`.
 
 ## Limitations
@@ -54,11 +54,15 @@ Errors are written to `%APPDATA%\PeekFPS\error.log`; send that file.
 
 ## Sürüm notları / Changelog
 
-### 1.6.2 (geliştiriliyor)
+### 1.7.0 (geliştiriliyor)
 TR:
+- Standart / Gelişmiş seçimi pencerenin üstünde, ortada. Gelişmiş'te sensör listesi ayrı pencere yerine ayar penceresinin sağında; işaretlediğin sensör overlay'de hemen görünür.
+- "Kenarda küçük boşluk bırak" seçeneği kaldırıldı: overlay her zaman ekran kenarından biraz içeride durur.
 - Oyun öndeyken PresentMon 10 sn kare vermezse ya da ETW olaylarının kaybolduğunu bildirirse bu `error.log` dosyasına yazılır. Uygulama eskisi gibi çalışır.
 
 EN:
+- Standard / Advanced is now at the top of the window. In Advanced, the sensor list sits to the right of the settings instead of in a separate window; a ticked sensor shows on the overlay right away.
+- The "Leave a small gap at the edge" option is gone: the overlay always keeps a small gap from the screen edge.
 - If PresentMon gives no frames for 10 s while a game is in front, or reports lost ETW events, this is written to `error.log`. The app works as before.
 
 ### 1.6.1
