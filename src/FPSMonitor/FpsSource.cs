@@ -135,11 +135,16 @@ public sealed class FpsSource : IDisposable
         p.BeginErrorReadLine();
     }
 
-    /// <summary>Call every tick: logs (rate-limited) when a game is in front but PresentMon gives no frame rows for 10 s.</summary>
-    public void WatchStall(bool game, string process)
+    /// <summary>Call every tick: logs (rate-limited) when PresentMon gives no frame rows for 10 s with a game in front,
+    /// or for 30 s with the GPU above 30 %.</summary>
+    /// <returns>No frame row for 5 s while unlocked: the caller should keep the GPU load fresh.</returns>
+    public bool WatchStall(bool game, string process, bool locked, float? gpuLoad)
     {
-        if (watch.OnTick(game && Running, process, Interlocked.Read(ref lastRow), headerAt, Environment.TickCount64) is { } m)
-            Log.Error(m, "PresentMon");
+        long now = Environment.TickCount64, last = Interlocked.Read(ref lastRow);
+        bool on = Running && !locked;
+        if (watch.OnTick(game && on, process, last, headerAt, now) is { } m) Log.Error(m, "PresentMon");
+        if (watch.OnGpuTick(on, gpuLoad, process, last, headerAt, now) is { } g) Log.Error(g, "PresentMon");
+        return on && now - last >= PresentMonWatch.ProbeMs;
     }
 
     /// <summary>For diagnostics: the running PresentMon is in the job, so it ends when PeekFPS ends.</summary>

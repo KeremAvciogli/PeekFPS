@@ -1078,6 +1078,49 @@ public class PresentMonWatchTests
         Assert.Null(w.OnTick(true, "cs2", 0, null, 609_999)); // a new stall inside the 10 minutes stays quiet
         Assert.NotNull(w.OnTick(true, "cs2", 0, null, 610_000));
     }
+
+    [Fact]
+    public void Gpu_busy_with_no_rows_for_30_s_is_logged_without_a_known_game()
+    {
+        var w = new PresentMonWatch();
+        var header = new DateTime(2026, 12, 9, 8, 1, 2);
+        for (long t = 0; t < 30_000; t += 250) Assert.Null(w.OnGpuTick(true, 85, "unknown", lastRow: 0, header, t));
+        Assert.Equal("PresentMon kare vermiyor (GPU yükte): 30 sn kare satırı yok, GPU %85, öndeki süreç: unknown, son başlık: 08:01:02",
+            w.OnGpuTick(true, 85, "unknown", lastRow: 0, header, 30_000));
+    }
+
+    [Theory]
+    [InlineData(30f)]  // not above 30 %
+    [InlineData(null)] // no reading
+    public void Gpu_dip_restarts_the_30_s(float? dip)
+    {
+        var w = new PresentMonWatch();
+        Assert.Null(w.OnGpuTick(true, 90, "x", 0, null, 0));
+        Assert.Null(w.OnGpuTick(true, dip, "x", 0, null, 20_000));
+        Assert.Null(w.OnGpuTick(true, 90, "x", 0, null, 21_000));
+        Assert.Null(w.OnGpuTick(true, 90, "x", 0, null, 50_999));
+        Assert.NotNull(w.OnGpuTick(true, 90, "x", 0, null, 51_000));
+    }
+
+    [Fact]
+    public void Gpu_busy_with_rows_arriving_or_locked_screen_stays_quiet()
+    {
+        var w = new PresentMonWatch();
+        for (long t = 0; t <= 60_000; t += 250) Assert.Null(w.OnGpuTick(true, 99, "x", lastRow: t - 900, null, t));
+        var locked = new PresentMonWatch(); // watching = false while the screen is locked
+        for (long t = 0; t <= 60_000; t += 250) Assert.Null(locked.OnGpuTick(false, 99, "LockApp", lastRow: 0, null, t));
+    }
+
+    [Fact]
+    public void Gpu_and_game_stall_lines_share_the_10_minute_limit()
+    {
+        var w = new PresentMonWatch();
+        Assert.Null(w.OnTick(true, "cs2", 0, null, 0));
+        Assert.Null(w.OnGpuTick(true, 90, "cs2", 0, null, 0));
+        Assert.NotNull(w.OnTick(true, "cs2", 0, null, 10_000));
+        Assert.Null(w.OnGpuTick(true, 90, "cs2", 0, null, 30_000)); // same outage, already logged
+        Assert.NotNull(w.OnGpuTick(true, 90, "cs2", 0, null, 610_000));
+    }
 }
 
 public class PawnIoTests

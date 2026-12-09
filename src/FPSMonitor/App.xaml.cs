@@ -38,6 +38,8 @@ public partial class App : Application
     readonly object hwLock = new();
     volatile Readings? latest;
     volatile bool sensorsWanted = true;
+    volatile bool stallProbe;  // PresentMon silent: read sensors every 5 s for the "no frames under GPU load" log
+    volatile bool locked;      // screen locked: nothing can be measured
 
     public bool Quitting { get; private set; }
 
@@ -106,6 +108,7 @@ public partial class App : Application
         };
         tray.MouseDoubleClick += (_, _) => ShowMain();
 
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
         try { fps.Start(); }
         catch (Exception ex) { fpsError = ex.Message; Log.Error(ex, "PresentMon"); }
 
@@ -124,6 +127,12 @@ public partial class App : Application
         if (!e.Args.Contains("--tray")) ShowMain(); // --tray: started with Windows, stay silent in the tray
     }
 
+    void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) locked = true;
+        else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) locked = false;
+    }
+
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         Quitting = true; // let the settings window close instead of hiding, so Windows can log off
@@ -138,7 +147,7 @@ public partial class App : Application
         // Once detected, a game stays a game while it is in front, even if a loading screen stops drawing.
         if (GameDetector.IsGame(process, fgFps)) gamePid = fg.Pid;
         bool game = fg.Pid != 0 && fg.Pid == gamePid;
-        fps.WatchStall(game, process);
+        stallProbe = fps.WatchStall(game, process, locked, latest?.Snap.GpuLoad);
         if (game != lastGame) manual = null;
         lastGame = game;
 
@@ -165,10 +174,14 @@ public partial class App : Application
 
     void SensorLoop()
     {
+        long probed = 0;
         while (true)
         {
-            if (sensorsWanted)
+            long now = Environment.TickCount64;
+            bool probe = stallProbe && now - probed >= 5_000;
+            if (sensorsWanted || probe)
             {
+                probed = now;
                 try
                 {
                     lock (hwLock)
@@ -335,6 +348,7 @@ public partial class App : Application
     {
         if (overlay != null) Native.UnregisterHotKey(overlay.Hwnd, HotkeyId);
         tray?.Dispose();
+        Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch; // static event: detach
         fps.Dispose();
         lock (hwLock)
         {
