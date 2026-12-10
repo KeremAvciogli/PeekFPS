@@ -13,6 +13,8 @@ namespace FPSMonitor;
 public sealed class SplashClock(bool still = false)
 {
     public const double ExitStart = 4.0, End = 4.6, SkipTime = .25, StillFade = .3, MaxWait = 10;
+    /// <summary>The settings window fades in over the last part of the way out.</summary>
+    public const double Overlap = .2;
     const double Brake = .3, Creep = .02; // seconds over which it slows down and speeds up again; speed while waiting
     static readonly double hold = 1.55 + (3.7 - 1.55) * Math.Acos(1 - 2 * .92) / Math.PI; // SplashScene.Fill(hold) = 0.92
 
@@ -25,6 +27,8 @@ public sealed class SplashClock(bool still = false)
     /// <summary>The way out, 0-1.</summary>
     public double Exit => Math.Max(leaving, Math.Clamp((T - ExitStart) / (End - ExitStart), 0, 1));
     public bool Done => Exit >= 1;
+    /// <summary>At most <see cref="Overlap"/> seconds left.</summary>
+    public bool Ending => T >= End - Overlap || leaving >= 1 - Overlap / (still ? StillFade : SkipTime);
     /// <summary>Of the whole still logo.</summary>
     public double Opacity => still ? Math.Min(1, Real / StillFade) * (1 - leaving) : 1;
 
@@ -62,6 +66,9 @@ public sealed class Splash
     /// <param name="first">No other PeekFPS is running.</param>
     public static bool Wanted(string[] args, bool first) => first && !args.Any(silent.Contains);
 
+    /// <summary>Its size on screen, of the scene's 640 x 400: clearly smaller than the settings window that follows.</summary>
+    public const double Zoom = .75;
+
     // Up to ~150 frames a second: a 240 Hz screen gets every second one, for half the work and the same look.
     static readonly TimeSpan MinFrame = TimeSpan.FromMilliseconds(6.5);
 
@@ -71,7 +78,7 @@ public sealed class Splash
     volatile bool loaded, skip;
     bool finished;
 
-    /// <param name="done">Called once, on the splash's thread, when it is over. The window stays until <see cref="Close"/>,
+    /// <param name="done">Called once, on the splash's thread, when it is about to end. The window stays until <see cref="Close"/>,
     /// so the settings window can open over it.</param>
     public Splash(Action done)
     {
@@ -119,11 +126,11 @@ public sealed class Splash
         try
         {
             bool still = !SystemParameters.ClientAreaAnimation;
-            double scale = Native.MonitorScale(monitor);
+            double scale = Native.MonitorScale(monitor) * Zoom;
             var work = WorkArea;
             int w = (int)Math.Round(SplashScene.Width * scale), h = (int)Math.Round(SplashScene.Height * scale);
             var clock = new SplashClock(still);
-            var scene = new SplashScene(scale) { Opacity = clock.Opacity };
+            var scene = new SplashScene(scale) { Opacity = clock.Opacity, Transform = new ScaleTransform(Zoom, Zoom) };
             using var window = new HwndSource(new HwndSourceParameters(Title, w, h)
             {
                 PositionX = (work.Left + work.Right - w) / 2,
@@ -143,9 +150,8 @@ public sealed class Splash
                 last = now;
                 scene.Opacity = clock.Opacity;
                 scene.Update(still ? 3.7 : clock.T, clock.Real, still ? 0 : clock.Exit, logoOnly: still);
-                if (!clock.Done) return;
-                CompositionTarget.Rendering -= Frame;
-                Finish();
+                if (clock.Ending) Finish();
+                if (clock.Done) CompositionTarget.Rendering -= Frame;
             }
             CompositionTarget.Rendering += Frame;
             Native.ShowInFront(window.Handle);

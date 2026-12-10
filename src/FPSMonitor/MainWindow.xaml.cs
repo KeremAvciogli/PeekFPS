@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace FPSMonitor;
 
@@ -254,6 +255,38 @@ public partial class MainWindow : Window
                : ShowNeverRadio.IsChecked == true ? ShowMode.Never
                : ShowMode.Game;
 
+
+    EventHandler? reveal; // waiting for the first frames
+
+    /// <summary>
+    /// Shows the window without the white surface Windows puts up until WPF has drawn: it stays cloaked until its first
+    /// frame is on that surface, then its content fades in. (Opacity alone does not hide the frame and that surface.)
+    /// </summary>
+    /// <param name="shown">Called when it is fully visible.</param>
+    public void Appear(Action? shown = null)
+    {
+        if (IsVisible) { shown?.Invoke(); return; }
+        CompositionTarget.Rendering -= reveal; // closed before it was revealed
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        Native.SetCloak(hwnd, true);
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 0;
+        Show();
+        // Not ContentRendered: it only comes the first time a window is shown, and before the frame is on the screen.
+        // WPF starts a frame when the one before it was presented, so the third one means the first is there.
+        int frames = 0;
+        reveal = (_, _) =>
+        {
+            if (++frames < 3) return;
+            CompositionTarget.Rendering -= reveal;
+            Native.SetCloak(hwnd, false);
+            Opacity = 1;
+            var fade = new DoubleAnimation(0, 1, TimeSpan.FromSeconds(SplashClock.Overlap), FillBehavior.Stop);
+            fade.Completed += (_, _) => shown?.Invoke();
+            BeginAnimation(OpacityProperty, fade);
+        };
+        CompositionTarget.Rendering += reveal;
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {

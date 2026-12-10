@@ -92,7 +92,7 @@ public partial class App : Application
         overlay = new OverlayWindow();
         if (Autostart.Stale(Autostart.Command())) try { Autostart.Set(true); } catch { } // the exe was moved: point the task here
         main = new MainWindow(s, this);
-        if (splash != null) PrepareMain(splash.WorkArea);
+        if (splash != null) PlaceMain(splash.WorkArea); // creates it, still hidden, so it opens at once when the splash ends
 
         var menu = new WinForms.ContextMenuStrip();
         var open = menu.Items.Add("", null, (_, _) => ShowMain());
@@ -118,7 +118,7 @@ public partial class App : Application
         HwndSource.FromHwnd(overlay.Hwnd).AddHook(WndProc);
         if (!RegisterHotkey(s.GetHotkey())) busyHotkey = s.Hotkey;
 
-        new Thread(() => { while (showSignal.WaitOne()) Dispatcher.BeginInvoke(ShowMain); }) { IsBackground = true }.Start();
+        new Thread(() => { while (showSignal.WaitOne()) Dispatcher.BeginInvoke(() => ShowMain()); }) { IsBackground = true }.Start();
         new Thread(() => { if (quitSignal.WaitOne()) Dispatcher.BeginInvoke(Quit); }) { IsBackground = true }.Start();
         new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, (_, _) => Tick(), Dispatcher).Start();
         loading.ContinueWith(_ => Dispatcher.BeginInvoke(Loaded));
@@ -137,12 +137,12 @@ public partial class App : Application
         if (main!.IsVisible && s.Advanced) LoadSensors(); // opened before the sensors were: its list is empty
     }
 
-    /// <summary>Creates the settings window, still hidden, on the splash's screen, so it opens at once when the splash ends.</summary>
-    void PrepareMain(Native.RECT work)
+    /// <summary>Centres the settings window on the splash's screen.</summary>
+    void PlaceMain(Native.RECT work)
     {
         var hwnd = new WindowInteropHelper(main!).EnsureHandle();
-        if (Native.MonitorOf(hwnd, workArea: true).Equals(work)) return;
-        // The mouse has moved to another screen since. Twice: on a screen with another DPI the window changes size.
+        main!.WindowStartupLocation = WindowStartupLocation.Manual; // CenterScreen would move it to the mouse's screen in Show()
+        // Twice: on a screen with another DPI the window changes size.
         for (int i = 0; i < 2; i++)
         {
             var r = Native.WindowRect(hwnd);
@@ -155,8 +155,12 @@ public partial class App : Application
     {
         var over = splash;
         splash = null;
-        try { ShowMain(); }
-        finally { Dispatcher.BeginInvoke(() => over?.Close(), DispatcherPriority.ApplicationIdle); } // once the window is drawn over it
+        try
+        {
+            ShowMain(() => over?.Close()); // once the window covers it
+            if (over != null) PlaceMain(over.WorkArea); // again: Show() gave it its final height; still invisible here
+        }
+        catch { over?.Close(); throw; }
     }
 
     void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
@@ -355,11 +359,11 @@ public partial class App : Application
         Tick();
     }
 
-    public void ShowMain()
+    public void ShowMain(Action? shown = null)
     {
         if (splash != null) { splash.Skip(); return; } // it opens the window when it ends
         if (s.Advanced) LoadSensors(); // fresh values each time the window opens
-        main!.Show();
+        main!.Appear(shown);
         if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
         main.Activate();
         Tick();

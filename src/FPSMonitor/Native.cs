@@ -18,7 +18,7 @@ public static class Native
     public const int WS_POPUP = unchecked((int)0x80000000), WS_EX_TOOLWINDOW = 0x80;
     const int WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
     const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
-    const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    const int DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAK = 13;
     const uint MONITOR_DEFAULTTOPRIMARY = 1, MONITOR_DEFAULTTONEAREST = 2;
     static readonly IntPtr HWND_TOPMOST = new(-1);
 
@@ -39,12 +39,20 @@ public static class Native
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int command);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attribute, ref int value, int size);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out RECT value, int size);
 
     /// <summary>Mouse clicks pass through to the game; never steals focus, never in Alt-Tab.</summary>
     public static void SetClickThrough(IntPtr hwnd) =>
         SetWindowLong(hwnd, GWL_EXSTYLE,
             GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
+
+    /// <summary>Keeps a shown window off the screen (DWM cloak): it draws as usual but nobody sees it yet.</summary>
+    public static void SetCloak(IntPtr hwnd, bool on)
+    {
+        int value = on ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref value, sizeof(int));
+    }
 
     /// <summary>Moves to physical pixel position and re-asserts topmost (games can push us under).</summary>
     public static void PlaceTopmost(IntPtr hwnd, int x, int y) =>

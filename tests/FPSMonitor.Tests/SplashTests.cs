@@ -71,6 +71,23 @@ public class SplashTests
         Assert.Equal(0, c.Opacity, 0.01);
     }
 
+    [Theory]
+    [InlineData(false, double.MaxValue)]
+    [InlineData(false, 1)] // skipped
+    [InlineData(true, double.MaxValue)]
+    [InlineData(true, .1)]
+    public void The_settings_window_starts_to_open_a_fifth_of_a_second_before_the_end(bool still, double skipAt)
+    {
+        var c = new SplashClock(still);
+        double ending = double.NaN;
+        while (!c.Done && c.Real < 60)
+        {
+            c.Advance(.01, true, c.Real >= skipAt);
+            if (c.Ending && double.IsNaN(ending)) ending = c.Real;
+        }
+        Assert.Equal(SplashClock.Overlap, c.Real - ending, 0.025);
+    }
+
     [Fact]
     public void One_long_frame_is_the_same_as_many_short_ones()
     {
@@ -139,6 +156,14 @@ public class SplashPictureTests
         Assert.Equal(graphEnd, Brightest(px, 500, 270, 45, 25) > 180);
         Assert.Equal(0, px[3]);                                        // rounded: the corner is see-through
         Assert.Equal(255, px[(200 * Scale * 640 * Scale + 5) * 4 + 3]); // the edge is not
+    }
+
+    [Fact]
+    public void The_graph_ends_going_up()
+    {
+        var px = Picture("graph_end", 4.0);
+        Assert.True(Brightest(px, 546, 266, 6, 8) > 180); // the line's end...
+        Assert.True(Brightest(px, 100, 258, 440, 14) < 120); // ...and nothing before it as high
     }
 
     [Fact]

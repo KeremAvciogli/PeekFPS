@@ -359,6 +359,7 @@ public sealed class SplashScene : ContainerVisual
             y = Math.Clamp(y - 2 + Math.Sin(i * 1.9) * 6 + Math.Cos(i * .7) * 3, 12, 88);
             points.Add(new Point(i * GraphWidth / 34, y));
         }
+        points[^1] = new Point(GraphWidth, 2); // it ends going up, at its highest point
         PathGeometry Curve(bool area)
         {
             var f = new PathFigure { StartPoint = points[0], IsClosed = area, IsFilled = area };
