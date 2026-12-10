@@ -58,6 +58,15 @@ Errors are written to `%APPDATA%\PeekFPS\error.log`; send that file.
 
 ## Sürüm notları / Changelog
 
+### 1.9.0
+TR:
+- PeekFPS'i açınca ayar penceresinden önce kısa bir açılış animasyonu görünüyor. Yalnızca uygulamayı kendin açtığında çıkar; Windows açılışında arka planda başlarken görünmez.
+- Tıklayarak ya da Esc ile geçilir. Windows'ta animasyon efektleri kapalıysa yerine kısa süre sabit logo görünür.
+
+EN:
+- Opening PeekFPS now shows a short opening animation before the settings window. Only when you open the app yourself; it does not show when PeekFPS starts in the background with Windows.
+- Click or press Esc to skip it. If animation effects are off in Windows, a still logo shows briefly instead.
+
 ### 1.8.0
 TR:
 - Overlay'in arka planı hazır konumlarda ekranın ilk pikselinden başlıyor: kenara değen köşeler artık yuvarlak değil, köşedeki küçük boşluk kalktı.

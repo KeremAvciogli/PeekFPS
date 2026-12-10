@@ -19,6 +19,8 @@ public partial class App : Application
     readonly FpsSource fps = new();
     OverlayWindow? overlay;
     MainWindow? main;
+    Splash? splash;  // the opening animation, until the settings window takes its place
+    Task? loading;   // sensors and PresentMon starting in the background
     WinForms.NotifyIcon? tray;
     string? fpsError;   // exception text; shown translated through Warn_FpsFailed
     string? busyHotkey; // a hotkey that could not be registered, shown in the warning
@@ -76,15 +78,21 @@ public partial class App : Application
         };
         AppDomain.CurrentDomain.UnhandledException += (_, ex) => Log.Error((Exception)ex.ExceptionObject, "crash");
         TaskScheduler.UnobservedTaskException += (_, ex) => { Log.Error(ex.Exception, "task"); ex.SetObserved(); };
+        if (Splash.Wanted(e.Args, first)) splash = new Splash(() => Dispatcher.BeginInvoke(SplashDone));
         Migration.Run(); // before the settings are read and the startup task is checked
         s = Settings.Load();
         Lang.Current.Set(s.Language ?? Lang.Detect());
         pawnIo = PawnIo.Current().State;
-        hw = new HardwareSource();
+        loading = Task.WhenAll(Task.Run(() => SetHardware(OpenHardware())), Task.Run(() =>
+        {
+            try { fps.Start(); }
+            catch (Exception ex) { fpsError = ex.Message; Log.Error(ex, "PresentMon"); }
+        }));
         new Thread(SensorLoop) { IsBackground = true, Name = "sensors" }.Start();
         overlay = new OverlayWindow();
         if (Autostart.Stale(Autostart.Command())) try { Autostart.Set(true); } catch { } // the exe was moved: point the task here
         main = new MainWindow(s, this);
+        if (splash != null) PrepareMain(splash.WorkArea);
 
         var menu = new WinForms.ContextMenuStrip();
         var open = menu.Items.Add("", null, (_, _) => ShowMain());
@@ -107,22 +115,48 @@ public partial class App : Application
         tray.MouseDoubleClick += (_, _) => ShowMain();
 
         Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
-        try { fps.Start(); }
-        catch (Exception ex) { fpsError = ex.Message; Log.Error(ex, "PresentMon"); }
-
         HwndSource.FromHwnd(overlay.Hwnd).AddHook(WndProc);
         if (!RegisterHotkey(s.GetHotkey())) busyHotkey = s.Hotkey;
 
         new Thread(() => { while (showSignal.WaitOne()) Dispatcher.BeginInvoke(ShowMain); }) { IsBackground = true }.Start();
         new Thread(() => { if (quitSignal.WaitOne()) Dispatcher.BeginInvoke(Quit); }) { IsBackground = true }.Start();
         new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, (_, _) => Tick(), Dispatcher).Start();
+        loading.ContinueWith(_ => Dispatcher.BeginInvoke(Loaded));
+        // The splash opens the settings window. Without one (--tray: started with Windows) the app stays silent in the tray.
+    }
+
+    /// <summary>The sensors are open and PresentMon has started (or failed: it is tried again every 10 s).</summary>
+    void Loaded()
+    {
         new DispatcherTimer(TimeSpan.FromSeconds(10), DispatcherPriority.Background, (_, _) =>
         {
             try { fps.EnsureRunning(); fpsError = null; }
             catch (Exception ex) { fpsError = ex.Message; }
         }, Dispatcher).Start();
+        splash?.Loaded();
+        if (main!.IsVisible && s.Advanced) LoadSensors(); // opened before the sensors were: its list is empty
+    }
 
-        if (!e.Args.Contains("--tray")) ShowMain(); // --tray: started with Windows, stay silent in the tray
+    /// <summary>Creates the settings window, still hidden, on the splash's screen, so it opens at once when the splash ends.</summary>
+    void PrepareMain(Native.RECT work)
+    {
+        var hwnd = new WindowInteropHelper(main!).EnsureHandle();
+        if (Native.MonitorOf(hwnd, workArea: true).Equals(work)) return;
+        // The mouse has moved to another screen since. Twice: on a screen with another DPI the window changes size.
+        for (int i = 0; i < 2; i++)
+        {
+            var r = Native.WindowRect(hwnd);
+            var (x, y) = FPSMonitor.MainWindow.Recenter(work, r.Right - r.Left, r.Bottom - r.Top, work);
+            Native.MoveBy(hwnd, x - r.Left, y - r.Top);
+        }
+    }
+
+    void SplashDone()
+    {
+        var over = splash;
+        splash = null;
+        try { ShowMain(); }
+        finally { Dispatcher.BeginInvoke(() => over?.Close(), DispatcherPriority.ApplicationIdle); } // once the window is drawn over it
     }
 
     void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
@@ -149,7 +183,7 @@ public partial class App : Application
         bool show = s.Show switch { ShowMode.Always => true, ShowMode.Never => false, _ => game };
         if (toggleItem != null) toggleItem.Checked = s.Show != ShowMode.Never;
         bool ui = main!.IsVisible;
-        sensorsWanted = show || ui; // no sensor polling while nothing is on screen
+        sensorsWanted = show || ui || splash != null; // no sensor polling while nothing is on screen (or about to be)
         if (!show) overlay!.Hide();
         if (!show && !ui) return;
 
@@ -323,6 +357,7 @@ public partial class App : Application
 
     public void ShowMain()
     {
+        if (splash != null) { splash.Skip(); return; } // it opens the window when it ends
         if (s.Advanced) LoadSensors(); // fresh values each time the window opens
         main!.Show();
         if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
@@ -350,8 +385,10 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         if (overlay != null) Native.UnregisterHotKey(overlay.Hwnd, HotkeyId);
+        splash?.Close();
         tray?.Dispose();
         Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch; // static event: detach
+        loading?.Wait(5000); // a PresentMon still starting would leave its ETW session behind
         fps.Dispose();
         lock (hwLock)
         {

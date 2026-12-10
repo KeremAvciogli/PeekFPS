@@ -15,7 +15,8 @@ public static class Native
 
     public const int WM_HOTKEY = 0x0312;
     const int GWL_EXSTYLE = -20;
-    const int WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
+    public const int WS_POPUP = unchecked((int)0x80000000), WS_EX_TOOLWINDOW = 0x80;
+    const int WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
     const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
     const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
     const uint MONITOR_DEFAULTTOPRIMARY = 1, MONITOR_DEFAULTTONEAREST = 2;
@@ -33,6 +34,11 @@ public static class Native
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref POINT point);
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
     [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT point, uint flags);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int command);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out RECT value, int size);
 
     /// <summary>Mouse clicks pass through to the game; never steals focus, never in Alt-Tab.</summary>
@@ -58,11 +64,30 @@ public static class Native
         SetWindowPos(hwnd, IntPtr.Zero, r.Left + dx, r.Top + dy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
-    public static RECT MonitorOf(IntPtr hwnd, bool workArea)
+    public static RECT MonitorOf(IntPtr hwnd, bool workArea) =>
+        MonitorRect(MonitorFromWindow(hwnd, hwnd == IntPtr.Zero ? MONITOR_DEFAULTTOPRIMARY : MONITOR_DEFAULTTONEAREST), workArea);
+
+    public static RECT MonitorRect(IntPtr monitor, bool workArea)
     {
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        GetMonitorInfo(MonitorFromWindow(hwnd, hwnd == IntPtr.Zero ? MONITOR_DEFAULTTOPRIMARY : MONITOR_DEFAULTTONEAREST), ref info);
+        GetMonitorInfo(monitor, ref info);
         return workArea ? info.rcWork : info.rcMonitor;
+    }
+
+    /// <summary>The screen the mouse is on: WPF centres a new window there.</summary>
+    public static IntPtr CursorMonitor()
+    {
+        GetCursorPos(out var p);
+        return MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+    }
+
+    /// <summary>Physical pixels per WPF unit on a screen.</summary>
+    public static double MonitorScale(IntPtr monitor) => GetDpiForMonitor(monitor, 0, out uint x, out _) == 0 ? x / 96.0 : 1;
+
+    public static void ShowInFront(IntPtr hwnd)
+    {
+        ShowWindow(hwnd, 5); // SW_SHOW
+        SetForegroundWindow(hwnd);
     }
 
     /// <summary>The window's drawable area (no title bar or borders) in screen pixels: where a windowed game draws.</summary>

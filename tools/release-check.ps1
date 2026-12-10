@@ -15,6 +15,8 @@
 # h) (with -NoGame) shows the overlay on the desktop ("Always") and checks each preset touches the screen edges, in a
 #    screenshot (first painted pixel); saves a close-up of the top-left corner as dist\corner-<version>-TL.png.
 # j) presses the show/hide hotkey with the settings window open: the "When to show it?" choice and the overlay follow it.
+# k) the opening animation: a normal start shows it and then the settings window, Esc skips it, a second start and --tray
+#    do not show it. Needs an unlocked screen (a real Esc key press).
 # i1-i3) run this setup with its wizard (Repair) over the installed app and the start-with-Windows launcher; start with
 #    Windows is put back as it was (on: the new Run entry and task).
 param([string]$Tag, [string]$Setup, [switch]$AutoGame, [switch]$NoGame)
@@ -195,6 +197,20 @@ public static class ReleaseCheckWin {
         byte[] keys = { 0x11, 0x10, 0x4F }; // Ctrl, Shift, O
         foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
         for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
+    }
+
+    // For k): is a window of this process with this title on screen; and the Esc key as the keyboard would send it.
+    public static bool WindowShown(int pid, string title) {
+        for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, null, title)) != IntPtr.Zero; ) {
+            uint owner;
+            GetWindowThreadProcessId(h, out owner);
+            if (owner == pid && IsWindowVisible(h)) return true;
+        }
+        return false;
+    }
+    public static void PressEscape() {
+        keybd_event(0x1B, 0, 0, UIntPtr.Zero);
+        keybd_event(0x1B, 0, 2, UIntPtr.Zero);
     }
 
     // For g): the window's centre in physical pixels (x, y).
@@ -793,6 +809,51 @@ Check 'j) Kısayol görünme seçimini değiştirir, pencereden seçim hemen ge�
         if ($had) { Move-Item $backup $settings -Force } else { Remove-Item $settings -ErrorAction SilentlyContinue }
     }
     return $ok, ($out -join '; ')
+}
+
+# k) The opening animation (window title "PeekFPS Splash"; the settings window is "PeekFPS").
+Check 'k) Açılış animasyonu: görünür, ardından ana pencere; Esc ile geçilir; ikinci başlatmada ve --tray''de yok' {
+    function SplashShown($p) { [ReleaseCheckWin]::WindowShown($p.Id, 'PeekFPS Splash') }
+    function MainShown($p) { [ReleaseCheckWin]::WindowShown($p.Id, 'PeekFPS') }
+    function Close-App { (Start-App '--quit').WaitForExit(); $script:app.WaitForExit(15000) }
+    $out = @()
+    try {
+        $script:app = Start-App ''
+        $splash = WaitFor { SplashShown $script:app } 10
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $alone = $splash -and -not (MainShown $script:app)
+        $main = WaitFor { MainShown $script:app } 15
+        $seconds = $clock.Elapsed.TotalSeconds
+        $gone = WaitFor { -not (SplashShown $script:app) } 3
+        # 4.6 s of animation; more only while the app is still loading, then 10 s and the rest of the animation at most.
+        $normal = $alone -and $main -and $gone -and $seconds -ge 4 -and $seconds -le 12
+        $out += 'normal: splash {0}, ana pencere {1:0.0} sn sonra {2}, splash kapandı {3}' -f $splash, $seconds, $main, $gone
+
+        $second = Start-App ''
+        $again = WaitFor { (SplashShown $second) -or (SplashShown $script:app) } 3
+        $secondEnded = $second.WaitForExit(10000)
+        $out += "ikinci başlatmada splash: $again, kapandı: $secondEnded"
+        $closed = Close-App
+
+        $script:app = Start-App ''
+        $front = (WaitFor { SplashShown $script:app } 10) -and (WaitFor { [ReleaseCheckWin]::ForegroundPid() -eq $script:app.Id } 2)
+        Start-Sleep -Milliseconds 700
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        [ReleaseCheckWin]::PressEscape()
+        $skipped = WaitFor { MainShown $script:app } 2
+        $out += 'Esc (splash önde: {0}): ana pencere {1:0.0} sn içinde {2}' -f $front, $clock.Elapsed.TotalSeconds, $skipped
+        $closed = (Close-App) -and $closed
+
+        $script:app = Start-App '--tray'
+        $trayWindow = WaitFor { (SplashShown $script:app) -or (MainShown $script:app) } 7
+        $alive = -not $script:app.HasExited
+        $out += "--tray: 7 sn içinde splash ya da pencere: $trayWindow, uygulama açık: $alive"
+        $closed = (Close-App) -and $closed
+    }
+    finally {
+        if ($script:app -and -not $script:app.HasExited) { Close-App | Out-Null }
+    }
+    return ($normal -and -not $again -and $secondEnded -and $front -and $skipped -and -not $trayWindow -and $alive -and $closed), ($out -join '; ')
 }
 
 # i) This setup's own wizard over the installed app (same version, so Repair is the choice), driven as a user would,
