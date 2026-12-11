@@ -14,7 +14,7 @@
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <!-- Keep only the .NET resource translations of the app's own languages (Lang.cs) -->
     <SatelliteResourceLanguages>en;tr;de;es;fr;it;pt-BR;ru;zh-Hans;zh-Hant;ja</SatelliteResourceLanguages>
-    <Version>1.9.0</Version>
+    <Version>1.9.1</Version>
     <AssemblyName>PeekFPS</AssemblyName>
     <Product>PeekFPS</Product>
     <!-- ProductVersion = Version, without "+<commit>": code signing needs the same product version in the exe and setup -->

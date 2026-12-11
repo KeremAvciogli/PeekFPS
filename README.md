@@ -24,7 +24,7 @@ FPS   144  6.9 ms
 3. Açılan pencereden ayarla (kapatınca tepside çalışmaya devam eder; geri açmak için tepsi simgesine çift tıkla):
    - **Ekranda nerede dursun?** Hazır köşelerden birini seç ya da **Sürükleyerek taşı**'ya basıp penceredeki küçük ekranda göstergeyi sürükle (overlay ekrandaysa o da anında birlikte kayar). Hazır konumlar overlay'i boşluksuz, ekranın kenarına tam bitişik koyar (her monitörde ve ölçeklemede); sürükleyerek koyduğun konum olduğu gibi kalır, hazır bir konum seçince onun yerini alır.
    - **Neler görünsün?** Hangi değerlerin görüneceği. 1% low: son 30 saniyedeki en yavaş %1 karenin ortalaması (kare tabanlı, CapFrameX/FrameView yöntemi). **Uyarı renkleri** (varsayılan kapalı): GPU 85 °C ve üstü, CPU 90 °C ve üstü kırmızı; 1% low, son 30 saniyenin ortalama FPS'inin yarısının altındaysa sarı. Renk, değer 2 °C (1% low için ortalama FPS'in %5'i) geri inene kadar sürer.
-   - **Standart / Gelişmiş** (pencerenin üstünde, ortada): *Standart* sade. *Gelişmiş* pencereyi sağa genişletip **Sensörler** listesini açar: CPU, GPU ve RAM sensörlerinden (çekirdek başına sıcaklık, MHz, Watt, yük vb.) işaretlediğin overlay'de hemen görünür. Liste donanıma (CPU, GPU, RAM), onun altında açılır-kapanır türlere (Sıcaklık, Güç, Saat, Yük, Bellek, Diğer) ayrılır; **Ara** kutusu kapalı gruplarda da arar ve eşleşen grubu açar.
+   - **Standart / Gelişmiş** (pencerenin üstünde, ortada): *Standart* sade. *Gelişmiş* pencereyi sağa genişletip **Sensörler** listesini açar: CPU, GPU ve RAM sensörlerinden (çekirdek başına sıcaklık, MHz, Watt, yük vb.) işaretlediğin overlay'de hemen görünür. Liste donanıma (CPU, GPU, RAM), onun altında açılır-kapanır türlere (Sıcaklık, Güç, Saat hızı, Yük, Bellek, Diğer) ayrılır; **Ara** kutusu kapalı gruplarda da arar ve eşleşen grubu açar.
    - **Dil**: sağ üstteki listeden seç (10 dil). İlk açılışta Windows'un dili kullanılır.
    - **Ne zaman görünsün?** *Oyun açıkken* (varsayılan), *Hep göster* ya da *Gösterme*; aynı anda yalnızca biri seçili olabilir.
    - **Yazı boyutu**: overlay yazısını büyütüp küçült.
@@ -39,9 +39,9 @@ FPS   144  6.9 ms
 **Kaldırma:** Windows Ayarları → Uygulamalar → PeekFPS. PawnIO sürücüsü kalır (başka uygulamalar da kullanabilir); onu da kaldırmak için: `winget uninstall namazso.PawnIO -e`
 
 ## Usage (EN)
-Download `PeekFPS-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it (adds desktop and Start menu shortcuts, asks whether to "Start in the background with Windows" (checked by default: it starts silently in the tray at logon, no UAC prompt), also installs the PawnIO driver needed for CPU temperature, a setup option checked by default; nothing else such as .NET is needed; uninstall from Windows Settings). The app needs admin for FPS capture. Start a game and the overlay appears; the default hotkey **Ctrl+Shift+O** turns it off and on any time (it sets "When to show it?" to Never and, pressed again, back to the previous choice; the window shows the change and a choice made there always applies at once) and can be changed in the settings (click the shortcut box and press a new combination). Settings live in the app window (closing it keeps PeekFPS in the tray; double-click the tray icon to reopen): position (pick a preset, or press "Drag to move" and drag the preview on the mini screen; the real overlay follows live if it is showing; presets put it flush against the screen edge with no gap, on any monitor and scaling; a dragged position stays as it is until you pick a preset), language (10 languages, picked from Windows on first run), when to show it (while a game runs, always, or never), metrics, overlay background opacity and text color, Standard/Advanced at the top of the window (Advanced widens the window with a Sensors list: tick any CPU, GPU or RAM sensor, such as per-core temps, clocks, power or load, and it shows on the overlay right away; the list is split by hardware, then into groups that open and close: Temperature, Power, Clock, Load, Memory, Other; Search also looks in closed groups and opens the ones with a match). 1% low: the average of the slowest 1% of frames over the last 30 seconds (frame-based, the CapFrameX/FrameView method). Warning colors (off by default): GPU at 85 °C or more and CPU at 90 °C or more turn red, a 1% low under half the average FPS of the last 30 seconds turns yellow; the color holds until the value is 2 °C (5% of the average FPS for the 1% low) back.
-To change start with Windows later: run the setup again → Repair → tick or untick the box, or Task Manager → Startup apps → PeekFPS → Disable / Enable. Run while PeekFPS is installed, the setup offers Repair (same version again, settings kept), Uninstall, and Update (when the setup is newer); it closes a running PeekFPS itself. Start with `--tray` to skip the window.
-CPU temperature (Intel and AMD) needs the PawnIO driver: the installer installs it unless its option is unticked (needs internet), or press "Install PawnIO" in the window, or run `winget install namazso.PawnIO -e`. CPU usage and RAM are read directly from Windows and work on any CPU. Uninstalling PeekFPS keeps the PawnIO driver (other apps may use it); remove it with `winget uninstall namazso.PawnIO -e`.
+Download `PeekFPS-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it (adds desktop and Start menu shortcuts, asks whether to "Start in the background with Windows" (checked by default: it starts silently in the tray at logon, no UAC prompt), also installs the PawnIO driver needed for CPU temperature, a setup option checked by default; nothing else such as .NET is needed; uninstall from Windows Settings). The app needs admin for FPS capture. Start a game and the overlay appears; the default hotkey **Ctrl+Shift+O** turns it off and on any time (it sets "When to show it?" to Never and, pressed again, back to the previous choice; the window shows the change and a choice made there always applies at once) and can be changed in the settings (click the shortcut box and press a new combination). Settings live in the app window (closing it keeps PeekFPS in the tray; double-click the tray icon to reopen): position (pick a preset, or press "Drag to move" and drag the preview on the mini screen; the real overlay follows live if it is showing; presets put it flush against the screen edge with no gap, on any monitor and scaling; a dragged position stays as it is until you pick a preset), language (10 languages, picked from Windows on first run), when to show it (While gaming, Always, or Never), metrics, overlay background opacity and text color, Standard/Advanced at the top of the window (Advanced widens the window with a Sensors list: check any CPU, GPU or RAM sensor, such as per-core temps, clocks, power or load, and it shows on the overlay right away; the list is split by hardware, then into groups that open and close: Temperature, Power, Clock, Load, Memory, Other; Search also looks in closed groups and opens the ones with a match). 1% low: the average of the slowest 1% of frames over the last 30 seconds (frame-based, the CapFrameX/FrameView method). Warning colors (off by default): GPU at 85 °C or more and CPU at 90 °C or more turn red, a 1% low under half the average FPS of the last 30 seconds turns yellow; the color holds until the value is 2 °C (5% of the average FPS for the 1% low) back.
+To change start with Windows later: run the setup again → Repair → check or uncheck the box, or Task Manager → Startup apps → PeekFPS → Disable / Enable. If PeekFPS is already installed, the setup offers Repair (same version again, settings kept), Uninstall, and Update (when the setup is newer); it closes a running PeekFPS itself. Start with `--tray` to skip the window.
+CPU temperature (Intel and AMD) needs the PawnIO driver: the installer installs it unless its option is unchecked (needs internet), or press "Install PawnIO" in the window, or run `winget install namazso.PawnIO -e`. CPU usage and RAM are read directly from Windows and work on any CPU. Uninstalling PeekFPS keeps the PawnIO driver (other apps may use it); remove it with `winget uninstall namazso.PawnIO -e`.
 
 ## Limitations
 - Old **exclusive fullscreen** games (some DX9 titles) may draw over the overlay. Borderless/windowed and most modern fullscreen games work.
@@ -58,14 +58,23 @@ Errors are written to `%APPDATA%\PeekFPS\error.log`; send that file.
 
 ## Sürüm notları / Changelog
 
+### 1.9.1
+TR:
+- Açılış animasyonu daha temiz: "Peek" yazısının çevresindeki parlamada köşeli kutu, "k" harfinin ucundaki kesik, ışının uçlarındaki koyu çizgi ve grafik başlamadan beliren silik "0" kalktı; sayaç sonda halkaya değmiyor. Animasyon daha az işlemci ve ekran kartı kullanıyor.
+- Metin düzeltmeleri: kurulumda ve uygulamada birkaç dilde yazım ve terim birliği (ör. Türkçe sensör grubu artık "Saat hızı").
+
+EN:
+- Cleaner opening animation: no square box in the glow around "Peek", no cut at the end of the "k", no dark line at the ends of the light beam and no faint "0" before the graph starts; the counter no longer touches the ring at the end. The animation uses less CPU and GPU.
+- Text fixes in the setup and the app: spelling and consistent terms in several languages.
+
 ### 1.9.0
 TR:
 - PeekFPS'i açınca ayar penceresinden önce kısa bir açılış animasyonu görünüyor. Yalnızca uygulamayı kendin açtığında çıkar; Windows açılışında arka planda başlarken görünmez.
 - Tıklayarak ya da Esc ile geçilir. Windows'ta animasyon efektleri kapalıysa yerine kısa süre sabit logo görünür.
 
 EN:
-- Opening PeekFPS now shows a short opening animation before the settings window. Only when you open the app yourself; it does not show when PeekFPS starts in the background with Windows.
-- Click or press Esc to skip it. If animation effects are off in Windows, a still logo shows briefly instead.
+- Opening PeekFPS now shows a short animation before the settings window. Only when you open the app yourself; it does not show when PeekFPS starts in the background with Windows.
+- Click or press Esc to skip it. If animation effects are off in Windows, a static logo is shown briefly instead.
 
 ### 1.8.0
 TR:
@@ -80,9 +89,9 @@ TR:
 EN:
 - The overlay background starts at the screen's first pixel in the presets: corners touching the edge are no longer rounded, so the small gap in the corner is gone.
 - "Start in the background with Windows" is now asked in the setup (checked by default); the box in the window is gone. It shows as "PeekFPS" in Task Manager → Startup apps and can be disabled there. Updates keep the current choice.
-- Run while PeekFPS is installed, the setup offers Repair, Uninstall and Update. Repair shows the start with Windows box as it is now and lets you change it.
+- If PeekFPS is already installed, the setup offers Repair, Uninstall and Update. Repair shows the start with Windows box as it is now and lets you change it.
 - Setup and uninstall close a running PeekFPS themselves; no "close the application" message.
-- Switching Standard ↔ Advanced keeps the window's centre: it grows and shrinks equally to both sides and moves back inside the screen if it would stick out.
+- Switching Standard ↔ Advanced keeps the window's center: it grows and shrinks equally to both sides and moves back inside the screen if it would stick out.
 - The sensor search text also applies when the list is reloaded.
 - The show/hide hotkey now changes "When to show it?": it sets Never and, pressed again, goes back to the previous choice; the window and the tray menu follow at once. Fixed: after using the hotkey, the choice in the window had no effect.
 

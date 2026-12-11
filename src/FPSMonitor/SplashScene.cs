@@ -15,7 +15,7 @@ public sealed class SplashScene : ContainerVisual
     public const double Width = 640, Height = 400;
     const int ParticleCount = 38, GrainSize = 96;
     const double WordSize = 100, WordHeight = 104, WordSpacing = -3.5, FpsSize = 30, FpsSpacing = 6, CounterSize = 13;
-    const double GraphWidth = 460, GraphBase = 94;
+    const double GraphWidth = 460, GraphBase = 94, LineWidth = 2.4, LineWidthLit = 3.8, LineGlow = 3.2;
 
     static readonly Color Amber = Color.FromRgb(0xF5, 0xA6, 0x23);
 
@@ -39,7 +39,7 @@ public sealed class SplashScene : ContainerVisual
     readonly List<Particle> particles = [];
     readonly ContainerVisual dust = new(), camera = new(), word = new(), fringe = new(), beam = new(), fps = new(), graph = new();
     readonly DrawingVisual grain = new(), glow = new(), bloom = new(), letters = new(), fpsText = new(), fpsNear = new(), fpsWide = new(),
-        area = new(), ring = new(), dot = new(), counter = new();
+        area = new(), lineGlow = new(), ring = new(), dot = new(), counter = new();
     readonly MatrixTransform cameraMove = new();
     readonly ScaleTransform glowScale = new(1, 1, 320, 160);
     readonly BlurEffect cameraBlur = new(), fpsBlur = new(), nearBlur = new(), wideBlur = new();
@@ -48,10 +48,11 @@ public sealed class SplashScene : ContainerVisual
     readonly LinearGradientBrush shine = Horizontal(
         (Color.FromArgb(0, 255, 246, 226), .44), (Color.FromArgb(230, 255, 246, 226), .5), (Color.FromArgb(0, 255, 246, 226), .56));
     readonly RectangleGeometry graphClip = new();
+    readonly LinearGradientBrush glowEnd = Horizontal((Colors.Black, 0), (Color.FromArgb(0, 0, 0, 0), 1));
     readonly Pen line, ringPen = new(Solid(Color.FromRgb(0xFF, 0xD9, 0x8A)), 1.5);
     readonly EllipseGeometry ringShape = new(new Point(), 4, 4);
     readonly PathGeometry path;
-    readonly double wordWidth;
+    readonly double wordWidth, fpsAdvance, counterAdvance, counterBaseline;
     int fpsStep = -1;
     string counterShown = "";
 
@@ -79,6 +80,10 @@ public sealed class SplashScene : ContainerVisual
             null, new Rect(20, -10, 600, 340)));
         glow.Transform = glowScale;
 
+        fpsAdvance = Text("0", monoFace, FpsSize).WidthIncludingTrailingWhitespace + FpsSpacing;
+        var zero = Text("0", monoFace, CounterSize);
+        counterAdvance = zero.WidthIncludingTrailingWhitespace;
+        counterBaseline = zero.Baseline;
         wordWidth = BuildWord();
         word.Offset = new Vector(320 - .6 * wordWidth, 156 - WordHeight / 2);
         path = BuildGraph(out line);
@@ -121,7 +126,8 @@ public sealed class SplashScene : ContainerVisual
 
         // The beam uncovers the word; x = where it is, in percent of the word's width.
         double x = EaseInOut(Seg(t, .3, 1.45)) * 112 - 6;
-        Span(reveal, x - 8, x);
+        double open = x + 5 * Math.Max(0, x - 98); // past the last letter it runs ahead, to clear the letter's end and the bloom around it
+        Span(reveal, open - 8, open);
         bloom.Opacity = .45 * Bell(t, .3, 2) + .35 * finish;
         foreach (var b in bands) Span(b, x - BandBefore, x + BandAfter);
         fringe.Opacity = Bell(t, .3, 1.5);
@@ -156,14 +162,18 @@ public sealed class SplashScene : ContainerVisual
         path.GetPointAtFractionLength(g, out var tip, out _);
         // While it grows the dot covers the cut end; when full the line keeps its round cap.
         graphClip.Rect = new Rect(-4, -40, tip.X + 4 + (g < 1 ? 0 : 4), 160);
-        line.Thickness = 2.4 + 1.4 * finish;
+        double soft = LineGlow * Math.Sqrt(3), end = tip.X + (g < 1 ? 0 : 100); // the glow fades out around the tip, as if blurred there
+        glowEnd.StartPoint = new Point(end - soft, 0);
+        glowEnd.EndPoint = new Point(end + soft, 0);
+        line.Thickness = LineWidth + (LineWidthLit - LineWidth) * finish;
+        lineGlow.Opacity = line.Thickness / LineWidthLit;
         dot.Offset = ring.Offset = (Vector)tip;
         dot.Opacity = drawing ? 1 : 0;
-        counter.Offset = new Vector(tip.X, tip.Y - 12);
-        counter.Opacity = drawing ? Seg(t, 1.6, 1.9) : 1 - Seg(t, 3.7, 4);
+        double spread = EaseOut(Seg(t, 3.7, 4.3)), radius = 4 + spread * 26;
+        ringShape.RadiusX = ringShape.RadiusY = radius;
+        counter.Offset = new Vector(tip.X, tip.Y - 8 - radius); // the ring pushes it up as it spreads
+        counter.Opacity = Seg(t, 1.6, 1.9) - Seg(t, 3.7, 4);
         ShowCounter(((int)(g * 240 + .5)).ToString(CultureInfo.InvariantCulture));
-        double spread = EaseOut(Seg(t, 3.7, 4.3));
-        ringShape.RadiusX = ringShape.RadiusY = 4 + spread * 26;
         ring.Opacity = spread > 0 ? (1 - spread) * .85 : 0;
     }
 
@@ -181,26 +191,24 @@ public sealed class SplashScene : ContainerVisual
         if (step == fpsStep || solved == 4 && fpsStep > 44) return;
         fpsStep = step;
         string text = string.Concat("FPS".Select((c, i) => i < solved ? c : Scramble[random.Next(Scramble.Length)]));
-        Draw(fpsWide, dc => Letters(dc, text, FpsSize, FpsSpacing, Solid(Amber)));
-        Draw(fpsNear, dc => Letters(dc, text, FpsSize, FpsSpacing, Solid(Amber)));
-        Draw(fpsText, dc => Letters(dc, text, FpsSize, FpsSpacing, Solid(Amber)));
+        Draw(fpsWide, dc => Letters(dc, text, FpsSize, fpsAdvance, Solid(Amber)));
+        Draw(fpsNear, dc => Letters(dc, text, FpsSize, fpsAdvance, Solid(Amber)));
+        Draw(fpsText, dc => Letters(dc, text, FpsSize, fpsAdvance, Solid(Amber)));
     }
 
     void ShowCounter(string text)
     {
         if (text == counterShown) return;
         counterShown = text;
-        var zero = Text("0", monoFace, CounterSize);
         Draw(counter, dc =>
         {
-            dc.PushTransform(new TranslateTransform(-text.Length * zero.WidthIncludingTrailingWhitespace / 2, -zero.Baseline)); // centred, on its baseline
-            Letters(dc, text, CounterSize, 0, ringPen.Brush);
+            dc.PushTransform(new TranslateTransform(-text.Length * counterAdvance / 2, -counterBaseline)); // centred, on its baseline
+            Letters(dc, text, CounterSize, counterAdvance, ringPen.Brush);
         });
     }
 
-    void Letters(DrawingContext dc, string text, double size, double spacing, Brush brush)
+    void Letters(DrawingContext dc, string text, double size, double advance, Brush brush)
     {
-        double advance = Text("0", monoFace, size).WidthIncludingTrailingWhitespace + spacing;
         for (int i = 0; i < text.Length; i++)
         {
             if (!glyphs.TryGetValue((text[i], size), out var g))
@@ -262,10 +270,10 @@ public sealed class SplashScene : ContainerVisual
             shape.Children.Add(Text(Word[i].ToString(), wordFace, WordSize).BuildGeometry(new Point(Start(i), top)));
         shape.Freeze();
         double width = Wide(Word) + Word.Length * WordSpacing;
-        var box = new Rect(0, 0, width, WordHeight); // the design cuts the letters and their bloom at this box
 
-        var blurred = Baked(shape, Amber, 18, box);
-        Draw(bloom, dc => dc.DrawImage(blurred, box));
+        var around = Rect.Inflate(new Rect(0, 0, width, WordHeight), 54, 54); // the whole bloom: three times its sigma
+        var blurred = Baked(dc => dc.DrawGeometry(Solid(Amber), null, shape), 18, around);
+        Draw(bloom, dc => dc.DrawImage(blurred, around));
         bloom.OpacityMask = reveal;
 
         // Red 2 px to the left and cyan 2 px to the right, "screen" blended in the design. Under the word, with the part they
@@ -285,7 +293,6 @@ public sealed class SplashScene : ContainerVisual
             dc.DrawGeometry(shine, null, shape);
         });
         letters.OpacityMask = reveal;
-        letters.Clip = Frozen(new RectangleGeometry(box));
 
         BuildBeam();
         Add(fps, fpsWide, fpsNear, fpsText);
@@ -331,17 +338,16 @@ public sealed class SplashScene : ContainerVisual
     {
         var core = new Rect(0, -.34 * WordHeight, 2, 1.68 * WordHeight);
         Color pale = Color.FromRgb(0xFF, 0xF8, 0xEA), clear = Alpha(pale, 0);
-        var light = new DrawingVisual(); // two CSS box shadows: around the beam, not under it
+        var light = new DrawingVisual(); // the design's two box shadows
         Draw(light, dc =>
         {
             foreach (var (spread, sigma, color) in new[] { (10, 23, Alpha(Amber, .4)), (2, 6, Color.FromArgb(204, 255, 222, 160)) })
             {
                 var body = Rect.Inflate(core, spread, spread);
                 var around = Rect.Inflate(body, 3 * sigma, 3 * sigma);
-                dc.DrawImage(Baked(new RectangleGeometry(body), color, sigma, around), around);
+                dc.DrawImage(Baked(b => b.DrawRectangle(Solid(color), null, body), sigma, around), around);
             }
         });
-        light.Clip = Frozen(Geometry.Combine(new RectangleGeometry(Rect.Inflate(core, 100, 100)), new RectangleGeometry(core), GeometryCombineMode.Exclude, null));
         var ray = new DrawingVisual();
         var shade = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
         foreach (var (c, at) in new[] { (clear, 0), (pale, .22), (pale, .78), (clear, 1) }) shade.GradientStops.Add(new GradientStop(c, at));
@@ -386,15 +392,17 @@ public sealed class SplashScene : ContainerVisual
 
         var stroke = Horizontal((Alpha(Amber, .12), 0), (Amber, .55), (Color.FromRgb(0xFF, 0xDC, 0x94), 1));
         stroke.EndPoint = new Point(GraphWidth, 0);
-        var strokePen = pen = new Pen(Frozen(stroke), 2.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
-        DrawingVisual Line()
-        {
-            var v = new DrawingVisual { Clip = graphClip };
-            Draw(v, dc => dc.DrawGeometry(null, strokePen, curve));
-            return v;
-        }
-        var lineGlow = new ContainerVisual { Effect = new BlurEffect { Radius = 3 * 3.2 } };
-        lineGlow.Children.Add(Line());
+        Frozen(stroke);
+        Pen Stroke(double width) => new(stroke, width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        var strokePen = pen = Stroke(LineWidth);
+        var sharp = new DrawingVisual { Clip = graphClip };
+        Draw(sharp, dc => dc.DrawGeometry(null, strokePen, curve));
+        // Baked at its widest; Update fades it in step with the line's width, which looks the same.
+        var wide = Stroke(LineWidthLit);
+        var around = Rect.Inflate(curve.GetRenderBounds(wide), 3 * LineGlow, 3 * LineGlow);
+        var blurred = Baked(dc => dc.DrawGeometry(null, wide, curve), LineGlow, around);
+        Draw(lineGlow, dc => dc.DrawImage(blurred, around));
+        lineGlow.OpacityMask = glowEnd;
 
         Draw(ring, dc => dc.DrawGeometry(null, ringPen, ringShape));
         Draw(dot, dc =>
@@ -403,15 +411,15 @@ public sealed class SplashScene : ContainerVisual
             Halo(dc, 4.5, 3.2, c);
             dc.DrawEllipse(Solid(c), null, new Point(), 4.5, 4.5);
         });
-        Add(graph, grid, area, lineGlow, Line(), ring, dot, counter);
+        Add(graph, grid, area, lineGlow, sharp, ring, dot, counter);
         return curve;
     }
 
-    /// <summary>A blurred shape as a ready bitmap covering <paramref name="part"/>, so its blur costs nothing per frame.</summary>
-    static BitmapSource Baked(Geometry shape, Color color, double sigma, Rect part)
+    /// <summary>A blurred drawing as a ready bitmap covering <paramref name="part"/>, so its blur costs nothing per frame.</summary>
+    static BitmapSource Baked(Action<DrawingContext> draw, double sigma, Rect part)
     {
         var v = new DrawingVisual { Effect = new BlurEffect { Radius = 3 * sigma } };
-        Draw(v, dc => dc.DrawGeometry(Solid(color), null, shape));
+        Draw(v, draw);
         int w = (int)Math.Ceiling(part.Width), h = (int)Math.Ceiling(part.Height);
         double sx = w / part.Width, sy = h / part.Height;
         var fit = new ContainerVisual { Transform = new MatrixTransform(sx, 0, 0, sy, -part.X * sx, -part.Y * sy) };

@@ -167,6 +167,27 @@ public class SplashPictureTests
     }
 
     [Fact]
+    public void Light_and_letters_have_no_cut_edges()
+    {
+        var beam = Picture("beam", 0.5);
+        Assert.True(Brightest(beam, 184, 66, 1, 1) > 30); // no dark slit in the beam's end
+        var bloom = Picture("bloom", 1.5);
+        Assert.True(Brightest(bloom, 195, 120, 1, 1) - Brightest(bloom, 192, 120, 1, 1) <= 3); // no box around the word
+        var word = Picture("word", 2.5);
+        Assert.True(Brightest(word, 404, 145, 1, 3) > 200); // the k's foot is whole
+    }
+
+    [Fact]
+    public void The_counter_waits_for_the_graph_and_stays_clear_of_the_ring()
+    {
+        Assert.True(Brightest(Picture("before_graph", 1.52), 82, 328, 14, 16) < 15);
+        var px = Picture("ring", 3.8);
+        Assert.True(Brightest(px, 540, 236, 22, 6) > 100); // the counter...
+        Assert.True(Brightest(px, 540, 246, 22, 4) < 20);  // ...a gap, and the ring below it
+        Assert.True(Brightest(px, 540, 252, 22, 4) > 60);
+    }
+
+    [Fact]
     public void Still_logo_has_no_graph()
     {
         var px = Picture("still", 3.7, logoOnly: true);
